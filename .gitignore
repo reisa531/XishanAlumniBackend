@@ -67,3 +67,11 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Local runtime configuration and data
+.env
+data/
+uploads/
+
+# Project-local developer tools
+.tools/

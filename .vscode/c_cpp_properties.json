@@ -1,0 +1,19 @@
+{
+    "configurations": [
+        {
+            "name": "XishanAlumniBackend",
+            "compilerPath": "D:/Program Files/mingw64/bin/g++.exe",
+            "compileCommands": "${workspaceFolder}/build/mingw/compile_commands.json",
+            "includePath": [
+                "${workspaceFolder}/include/**",
+                "${workspaceFolder}/.tools/deps/Crow-master/include/**",
+                "${workspaceFolder}/.tools/deps/asio-master/include/**"
+            ],
+            "defines": [],
+            "cStandard": "c17",
+            "cppStandard": "c++20",
+            "intelliSenseMode": "windows-gcc-x64"
+        }
+    ],
+    "version": 4
+}
