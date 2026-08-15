@@ -3,11 +3,21 @@
 #include <array>
 
 namespace alumni::core {
+// 匿名命名空间使其中的名字只在本翻译单元（本 .cpp 编译出的目标文件）内可见，
+// 避免把实现细节暴露为可供其他文件依赖的全局符号。
 namespace {
 
+// using enum 是 C++20 特性。引入枚举成员后，下面可写 post、authenticated，
+// 无需在 90 条数据中反复写 Access:: / HttpMethod::，同时仍保留强类型枚举的检查。
 using enum Access;
 using enum HttpMethod;
 
+// API 目录是“协议清单”：集中保存路径、方法、权限级别、模块和用途。
+// 应用启动时会遍历它注册路由，测试和后续文档生成也可以复用同一份元数据。
+//
+// constexpr 要求数组可在编译期构造；std::array 则提供固定长度、可连续遍历的容器。
+// 此处省略了 std::array 的元素类型和长度，编译器会根据初始化项推导它们（类模板实参推导）。
+// EndpointSpec 内的 string_view 均指向字符串字面量，而字面量具有整个程序的生命周期。
 constexpr std::array endpoints{
     // Account and identity (8)
     EndpointSpec{post, "/api/register", public_access, "account", "注册"},
@@ -126,11 +136,15 @@ constexpr std::array endpoints{
     EndpointSpec{post, "/api/upload", authenticated, "upload", "上传单个文件"},
 };
 
+// static_assert 在编译阶段校验不变量；若增删目录项却忘了同步基线，构建会直接失败。
+// 与运行测试相比，它能更早暴露错误，但这里的 90 仍是阶段性协议基线，接口变更时应同步更新。
 static_assert(endpoints.size() == 90, "API.md currently specifies exactly 90 endpoints");
 
 }  // namespace
 
 std::span<const EndpointSpec> endpoint_catalog() {
+    // 从 std::array 构造 span 只会复制首地址和长度，不会复制 90 个 EndpointSpec。
+    // const 元素类型阻止调用者借此修改这份全局协议清单。
     return endpoints;
 }
 

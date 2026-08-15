@@ -1,0 +1,6156 @@
+openapi: 3.0.3
+x-generator: "AI-Swagger-Generator"
+info:
+  title: 锡山高中同学录 API
+  description: |
+    锡山高中同学录后端的 OpenAPI 3.0.3 契约，依据当前 `server.js` 与
+    `src/routes/` 下九个后端路由模块生成。
+
+    服务使用纯 Node.js 标准库实现。除注册和登录外，所有 API 均要求 Bearer Token；
+    会话连续 30 天无活动后过期，活跃会话每 24 小时滑动续期。普通 JSON 请求体上限为
+    1 MiB，时间字段均为 Unix 毫秒时间戳。成功响应保持源码的顶层数据结构，不额外包裹
+    `data`；创建、更新和删除操作按实际实现通常使用 POST 并返回 HTTP 200。
+
+    文档列出的 `/api/*` 是路由表中的兼容路径；服务端也接受对应的 `/api/v1/*` 规范版本路径。
+    当前源码没有动态路径段，资源 ID 按实际实现放在 query 参数或 JSON 请求体中。所有 JSON
+    错误响应至少包含 `error` 与稳定机器码 `code`。`422` 作为客户端语义校验兼容响应列出，
+    当前实现通常对同类错误返回 `400`。文件上传接收原始二进制，不使用 multipart 包装。
+  version: 1.0.0
+servers:
+  - url: http://localhost:{port}
+    description: 本地开发服务器
+    variables:
+      port:
+        default: "3000"
+        description: PORT 环境变量指定的监听端口
+tags:
+  - name: 账户与身份
+    description: 注册、登录、会话和基础身份管理
+  - name: 班级与申请
+    description: 班级创建、加入、管理和解散申请
+  - name: 班级访客
+    description: 临时访问和长期访客管理
+  - name: 帖子与互动
+    description: 帖子流、发布、评论、点赞和收藏
+  - name: 校园社区
+    description: 社区、社区成员和用户发现
+  - name: 班级相册
+    description: 班级相册及媒体记录管理
+  - name: 通知与推送
+    description: 站内通知和 Web Push 订阅
+  - name: 管理与公告
+    description: 超级管理员、开发者信息和版本公告
+  - name: 即时消息
+    description: 班级群聊、私信和消息轮询
+  - name: 用户关系
+    description: 用户搜索和特别关心
+  - name: 反馈与举报
+    description: 用户反馈、举报及管理员回复
+  - name: 用户主页
+    description: 主页资料、访问申请和隐私设置
+  - name: 文件上传
+    description: 原始二进制图片和视频上传
+security:
+  - bearerAuth: []
+paths:
+  /api/login:
+    post:
+      tags: [账户与身份]
+      summary: 登录
+      description: 按“真实姓名 + 班级”查找；仅未完成实名迁移的旧账号会按注册名匹配。
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/logout:
+    post:
+      tags: [账户与身份]
+      summary: 退出登录
+      description: 删除当前 Authorization Token 对应的会话。
+      operationId: logout
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/me:
+    get:
+      tags: [账户与身份]
+      summary: 获取当前会话状态
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: 当前用户、成员身份和待处理申请
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/popup/ack:
+    post:
+      tags: [账户与身份]
+      summary: 确认中央弹窗公告
+      description: 将当前公告 ID 记入用户已确认列表；ID 缺失或不是当前公告时仍幂等返回成功。
+      operationId: acknowledgePopupNotice
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PopupAckRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/register:
+    post:
+      tags: [账户与身份]
+      summary: 注册
+      description: 真实姓名与注册班级共同构成唯一身份；注册成功后直接创建会话。
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/user/change-class:
+    post:
+      tags: [账户与身份]
+      summary: 修改注册班级
+      description: 每个账号最多成功修改两次；成功后退出原班级，并可能自动提交新班级加入申请。
+      operationId: changeRegisteredClass
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeClassRequest'
+      responses:
+        '200':
+          description: 班级身份修改结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeClassResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/user/confirm-realname:
+    post:
+      tags: [账户与身份]
+      summary: 补充实名
+      description: 供旧账号一次性补充真实姓名，不修改展示昵称。
+      operationId: confirmRealName
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmRealNameRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/user/nickname:
+    post:
+      tags: [账户与身份]
+      summary: 修改站内昵称
+      operationId: updateNickname
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NicknameRequest'
+      responses:
+        '200':
+          description: 昵称更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NicknameResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/user/profile-setup:
+    post:
+      tags: [账户与身份]
+      summary: 完成主页引导
+      description: 将当前用户主页的 setupDone 标记为 true。
+      operationId: completeProfileSetup
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/admin/create-applications:
+    get:
+      tags: [班级与申请]
+      summary: 获取建班申请列表
+      description: 仅超级管理员可用，返回全部状态并按创建时间降序排列。
+      operationId: listCreateClassApplications
+      responses:
+        '200':
+          description: 建班申请列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateApplicationListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/dissolve-applications:
+    get:
+      tags: [班级与申请]
+      summary: 获取解散申请列表
+      description: 仅超级管理员可用，返回全部状态并按创建时间降序排列。
+      operationId: listDissolveClassApplications
+      responses:
+        '200':
+          description: 解散申请列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DissolveApplicationListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/review-create:
+    post:
+      tags: [班级与申请]
+      summary: 审核建班申请
+      description: 仅超级管理员可用；批准后申请人成为班级创建者和首位管理员。
+      operationId: reviewCreateClassApplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewApplicationRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/review-dissolve:
+    post:
+      tags: [班级与申请]
+      summary: 审核解散申请
+      description: 仅超级管理员可用；批准会删除班级、相关帖子及申请记录，上传文件不会从磁盘删除。
+      operationId: reviewDissolveClassApplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewApplicationRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/class:
+    get:
+      tags: [班级与申请]
+      summary: 获取班级主页
+      description: 成员、访客或超级管理员可读；班级管理员还会收到申请、访客和管理日志。
+      operationId: getClass
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: 班级 ID
+          schema:
+            type: string
+          example: c17f3a12
+      responses:
+        '200':
+          description: 班级主页详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/class/dissolve:
+    post:
+      tags: [班级与申请]
+      summary: 申请解散班级
+      description: 仅班级创建者可提交；同一班级只能有一份待审申请。
+      operationId: requestClassDissolution
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DissolveClassRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/class/intro:
+    post:
+      tags: [班级与申请]
+      summary: 编辑班级介绍
+      description: 仅班级管理员或超级管理员可用。
+      operationId: updateClassIntro
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassIntroRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/class/kick-member:
+    post:
+      tags: [班级与申请]
+      summary: 移除班级成员
+      description: 创建者不可被移除；普通班管不能移除其他管理员。
+      operationId: kickClassMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassUserRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/class/nickname:
+    post:
+      tags: [班级与申请]
+      summary: 修改班级群昵称
+      description: 本人可修改自己；班级管理员、创建者和超级管理员按权限层级修改成员。
+      operationId: updateClassNickname
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassNicknameRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/class/review-join:
+    post:
+      tags: [班级与申请]
+      summary: 审核入班申请
+      description: 仅班级管理员或超级管理员可用。
+      operationId: reviewJoinClassApplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewApplicationRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/class/set-admin:
+    post:
+      tags: [班级与申请]
+      summary: 授予或取消班级管理员
+      description: 仅班级创建者或超级管理员可用；每班最多十名管理员。
+      operationId: setClassAdmin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetClassAdminRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/class/transfer:
+    post:
+      tags: [班级与申请]
+      summary: 转让班级创建者
+      description: 仅当前创建者可用，目标必须是本班其他成员。
+      operationId: transferClassOwnership
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassUserRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/classes:
+    get:
+      tags: [班级与申请]
+      summary: 获取班级列表
+      operationId: listClasses
+      responses:
+        '200':
+          description: 全部班级及当前用户关系
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/create-class:
+    post:
+      tags: [班级与申请]
+      summary: 申请创建班级
+      operationId: applyToCreateClass
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateClassRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/join-class:
+    post:
+      tags: [班级与申请]
+      summary: 申请加入班级
+      operationId: applyToJoinClass
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinClassRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/users/search:
+    get:
+      tags: [班级访客]
+      summary: 搜索长期访客邀请对象
+      description: 仅班级管理员可用；最多返回十名尚非成员或访客的匹配用户。
+      operationId: searchVisitorCandidates
+      parameters:
+        - name: classId
+          in: query
+          required: true
+          description: 要邀请访客的班级 ID
+          schema:
+            type: string
+          example: c17f3a12
+        - name: name
+          in: query
+          required: false
+          description: 昵称或注册名关键词；服务器截取前 20 个字符，空值返回空数组。
+          schema:
+            type: string
+            maxLength: 20
+          example: 张三
+      responses:
+        '200':
+          description: 可邀请用户列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitorCandidateListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/visit/apply:
+    post:
+      tags: [班级访客]
+      summary: 申请访问班级
+      operationId: applyForClassVisit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitApplyRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/visit/leave:
+    post:
+      tags: [班级访客]
+      summary: 临时访客离开班级
+      description: 移除临时访问记录；长期访客或非访客调用时幂等成功。
+      operationId: leaveClassVisit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassIdRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/visit/review:
+    post:
+      tags: [班级访客]
+      summary: 审核班级访问申请
+      description: 班级管理员批准时可将申请人直接设为长期访客。
+      operationId: reviewClassVisit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitReviewRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/visitor/invite:
+    post:
+      tags: [班级访客]
+      summary: 邀请长期访客
+      description: 仅班级管理员或超级管理员可用。
+      operationId: inviteLongTermVisitor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassUserRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/visitor/invite/respond:
+    post:
+      tags: [班级访客]
+      summary: 回应长期访客邀请
+      operationId: respondToVisitorInvitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitorInviteResponseRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/visitor/kick:
+    post:
+      tags: [班级访客]
+      summary: 移除访客
+      description: 仅班级创建者可用；超级管理员不会自动绕过此限制。
+      operationId: kickClassVisitor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassUserRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/visitor/set-longterm:
+    post:
+      tags: [班级访客]
+      summary: 调整访客长期属性
+      description: 仅班级管理员或超级管理员可用。
+      operationId: setLongTermVisitor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetLongTermVisitorRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/posts:
+    get:
+      tags: [帖子与互动]
+      summary: 获取帖子流
+      description: |
+        返回当前用户可见且未删除的帖子。班级流返回全量列表；社区流固定按每页 10 条分页；
+        年级流仅在传入 page 时分页。年级流与社区流支持按最新或热度排序。
+      operationId: listPosts
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          description: 帖子范围；其他值按 class 处理。
+          schema:
+            type: string
+            enum: [class, grade, forum]
+            default: class
+          example: class
+        - name: classId
+          in: query
+          required: false
+          description: scope=class 时必填的班级 ID。
+          schema:
+            type: string
+          example: c17f3a12
+        - name: forumId
+          in: query
+          required: false
+          description: scope=forum 时必填的社区 ID。
+          schema:
+            type: string
+          example: fo9ab412
+        - name: grade
+          in: query
+          required: false
+          description: 超级管理员无法从自身身份确定年级时，用于读取年级流。
+          schema:
+            type: string
+            maxLength: 10
+          example: "25"
+        - name: asAdmin
+          in: query
+          required: false
+          description: 超级管理员读取未加入社区的帖子时传 1；仅 scope=forum 生效。
+          schema:
+            type: integer
+            enum: [1]
+          example: 1
+        - name: mine
+          in: query
+          required: false
+          description: 传 1 时仅返回当前用户发布的帖子。
+          schema:
+            type: integer
+            enum: [1]
+          example: 1
+        - name: sort
+          in: query
+          required: false
+          description: 年级流或社区流的排序方式；hot 按点赞、收藏与评论总数排序。
+          schema:
+            type: string
+            enum: [new, hot]
+            default: new
+          example: hot
+        - name: page
+          in: query
+          required: false
+          description: 从 1 开始的页码；社区流默认第 1 页，年级流仅传入本参数时分页。
+          schema:
+            type: integer
+            minimum: 1
+          example: 1
+      responses:
+        '200':
+          description: 帖子列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [帖子与互动]
+      summary: 发布帖子
+      description: 班级帖要求正式成员，社区帖要求社区成员，年级帖要求可确定年级身份。
+      operationId: createPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePostRequest'
+      responses:
+        '200':
+          description: 发布成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatePostResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/posts/audience:
+    get:
+      tags: [帖子与互动]
+      summary: 获取可见范围候选用户
+      description: class 范围返回指定班级成员；其他范围返回当前用户年级的去重成员，并排除本人。
+      operationId: listPostAudienceCandidates
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          description: 设为 class 时按指定班级返回，否则按当前用户年级返回。
+          schema:
+            type: string
+            enum: [class, grade]
+            default: grade
+          example: class
+        - name: classId
+          in: query
+          required: false
+          description: scope=class 时使用的班级 ID。
+          schema:
+            type: string
+          example: c17f3a12
+      responses:
+        '200':
+          description: 候选用户列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AudienceListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/posts/comment:
+    post:
+      tags: [帖子与互动]
+      summary: 评论或回复帖子
+      operationId: createPostComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/posts/comment/delete:
+    post:
+      tags: [帖子与互动]
+      summary: 删除评论
+      description: 评论作者、帖子作者及相应内容管理员可删除。
+      operationId: deletePostComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteCommentRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/posts/delete:
+    post:
+      tags: [帖子与互动]
+      summary: 删除帖子
+      description: 作者或对应班级/社区内容管理员可软删除帖子。
+      operationId: deletePost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeletePostRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/posts/edit:
+    post:
+      tags: [帖子与互动]
+      summary: 编辑自己的帖子
+      description: 仅帖子作者可修改正文与媒体；帖子范围和可见范围保持不变，成功后写入编辑时间。
+      operationId: editPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditPostRequest'
+      responses:
+        '200':
+          description: 更新后的帖子
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditPostResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/posts/favorite:
+    post:
+      tags: [帖子与互动]
+      summary: 切换收藏状态
+      operationId: togglePostFavorite
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRequest'
+      responses:
+        '200':
+          description: 收藏状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoriteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/posts/favorites:
+    get:
+      tags: [帖子与互动]
+      summary: 获取我的收藏
+      description: 返回尚未删除且当前仍可见的收藏帖子，按时间降序且不分页。
+      operationId: listFavoritePosts
+      responses:
+        '200':
+          description: 收藏帖子列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/posts/like:
+    post:
+      tags: [帖子与互动]
+      summary: 切换点赞状态
+      operationId: togglePostLike
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRequest'
+      responses:
+        '200':
+          description: 点赞状态和数量
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LikeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/admin/forums/delete:
+    post:
+      tags: [校园社区]
+      summary: 后台解散社区
+      description: 仅超级管理员可用；删除社区、坛内帖子记录及帖子和评论关联的上传文件。
+      operationId: adminDeleteForum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/discover:
+    get:
+      tags: [校园社区]
+      summary: 筛选全站用户
+      description: 所有条件均可选，最多返回 100 条且不分页；私密主页不会出现在他人的发现结果中（本人和超级管理员除外）。
+      operationId: discoverUsers
+      parameters:
+        - name: grade
+          in: query
+          required: false
+          description: 届数；形如 2025 的值会归一化为 25 后精确匹配。
+          schema:
+            type: string
+            maxLength: 10
+          example: "25"
+        - name: gender
+          in: query
+          required: false
+          description: 主页性别值，精确匹配。
+          schema:
+            type: string
+            enum: [male, female]
+          example: female
+        - name: university
+          in: query
+          required: false
+          description: 学校名称关键词，不区分大小写。
+          schema:
+            type: string
+            maxLength: 40
+          example: 南京大学
+        - name: major
+          in: query
+          required: false
+          description: 专业关键词，不区分大小写。
+          schema:
+            type: string
+            maxLength: 40
+          example: 计算机
+        - name: tag
+          in: query
+          required: false
+          description: 主页标签关键词，不区分大小写。
+          schema:
+            type: string
+            maxLength: 30
+          example: 摄影
+        - name: forumId
+          in: query
+          required: false
+          description: 限定为指定社区的成员。
+          schema:
+            type: string
+            maxLength: 40
+          example: fo9ab412
+      responses:
+        '200':
+          description: 用户筛选结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/forum:
+    get:
+      tags: [校园社区]
+      summary: 获取社区详情
+      description: 非社区成员且非超级管理员时，members 为 null，基础信息仍可见。
+      operationId: getForum
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: 社区 ID
+          schema:
+            type: string
+          example: fo9ab412
+        - name: asAdmin
+          in: query
+          required: false
+          description: 超级管理员从管理中心进入时使用的兼容标记；传 1 表示管理视图。
+          schema:
+            type: integer
+            enum: [1]
+          example: 1
+      responses:
+        '200':
+          description: 社区详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForumDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/forums:
+    get:
+      tags: [校园社区]
+      summary: 获取社区列表
+      description: 支持主题搜索、标签筛选、热度/时间排序与分页；未传 page 时兼容返回全量列表并令 page=0。
+      operationId: listForums
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: 标题或描述的区分大小写子串关键词；服务器截取前 30 个字符。
+          schema:
+            type: string
+            maxLength: 30
+          example: 摄影
+        - name: tags
+          in: query
+          required: false
+          description: 逗号分隔的社区标签，社区命中任一标签即保留。
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ForumTag'
+          example: [摄影, 旅行]
+        - name: sort
+          in: query
+          required: false
+          description: 排序方式；hot 的热度为成员数加帖子数的三倍。
+          schema:
+            type: string
+            enum: [hot, new, old]
+            default: new
+          example: hot
+        - name: page
+          in: query
+          required: false
+          description: 从 1 开始的页码，每页 10 个；省略时兼容返回全量列表。
+          schema:
+            type: integer
+            minimum: 1
+          example: 1
+      responses:
+        '200':
+          description: 社区列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForumListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [校园社区]
+      summary: 创建社区
+      description: 标题完全相同时不可重复；必须选择 1～3 个站方标签，创建者自动成为首位成员。
+      operationId: createForum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateForumRequest'
+      responses:
+        '200':
+          description: 社区创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateForumResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/forums/delete:
+    post:
+      tags: [校园社区]
+      summary: 解散自己的社区
+      description: 社区发起者或超级管理员可用；删除社区、坛内帖子及帖子和评论关联的上传文件。
+      operationId: deleteForum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/forums/join:
+    post:
+      tags: [校园社区]
+      summary: 加入社区
+      description: 社区未开启审核时直接加入；开启审核时必须填写姓名与理由并等待发起者审批。
+      operationId: joinForum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinForumRequest'
+      responses:
+        '200':
+          description: 已直接加入，或已提交待审核申请
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinForumResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/forums/join/review:
+    post:
+      tags: [校园社区]
+      summary: 审批社区加入申请
+      description: 仅社区发起者或超级管理员可用。
+      operationId: reviewForumJoinApplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewForumJoinRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/forums/kick:
+    post:
+      tags: [校园社区]
+      summary: 移除社区成员
+      description: 社区发起者或超级管理员可用；发起者本人不可被移除。
+      operationId: kickForumMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForumUserRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/forums/leave:
+    post:
+      tags: [校园社区]
+      summary: 退出社区
+      description: 普通成员退出社区；社区发起者必须解散社区，不能直接退出。
+      operationId: leaveForum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/forums/settings:
+    post:
+      tags: [校园社区]
+      summary: 修改社区设置
+      description: 社区发起者或超级管理员可更新标签及加入审核开关；关闭审核会清空待处理申请。
+      operationId: updateForumSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForumSettingsRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/forums/tags:
+    get:
+      tags: [校园社区]
+      summary: 获取可用社区标签
+      operationId: listForumTags
+      responses:
+        '200':
+          description: 站方允许使用的社区标签
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForumTagListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/album/create:
+    post:
+      tags: [班级相册]
+      summary: 创建班级相册
+      description: 仅班级管理员或超级管理员可用。
+      operationId: createAlbum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAlbumRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/album/delete:
+    post:
+      tags: [班级相册]
+      summary: 删除班级相册
+      description: 仅班级管理员或超级管理员可用；删除相册及其中全部媒体记录，并清理关联上传文件，相册不存在时也返回成功。
+      operationId: deleteAlbum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAlbumRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/album/item/delete:
+    post:
+      tags: [班级相册]
+      summary: 删除相册媒体记录
+      description: 仅媒体上传者本人、班级管理员或超级管理员可用；同时删除媒体记录及其关联上传文件。
+      operationId: deleteAlbumItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlbumItemRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/album/item/update:
+    post:
+      tags: [班级相册]
+      summary: 编辑相册媒体说明
+      description: 仅媒体上传者本人、班级管理员或超级管理员可用。
+      operationId: updateAlbumItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAlbumItemRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/album/update:
+    post:
+      tags: [班级相册]
+      summary: 编辑相册
+      description: 仅班级管理员或超级管理员可用。
+      operationId: updateAlbum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAlbumRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/album/upload:
+    post:
+      tags: [班级相册]
+      summary: 登记相册媒体
+      description: 仅班级正式成员可用（超级管理员不自动绕过成员检查）；此接口不接收文件本体，应先调用 /api/upload，再登记其 URL。
+      operationId: registerAlbumMedia
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlbumUploadRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/notifications:
+    get:
+      tags: [通知与推送]
+      summary: 获取我的通知
+      description: 返回当前用户和全站通知，按时间降序，最多 50 条；unread 只统计本次结果。
+      operationId: listNotifications
+      responses:
+        '200':
+          description: 通知列表和未读数量
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/notifications/read:
+    post:
+      tags: [通知与推送]
+      summary: 将通知全部标为已读
+      description: 标记当前用户可见的全部通知，不限于列表接口返回的 50 条。
+      operationId: markNotificationsRead
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/push/status:
+    get:
+      tags: [通知与推送]
+      summary: 获取推送状态
+      operationId: getPushStatus
+      responses:
+        '200':
+          description: 当前用户是否订阅以及服务端是否支持 Web Push
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushStatusResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/push/subscribe:
+    post:
+      tags: [通知与推送]
+      summary: 登记 Web Push 订阅
+      description: 若 endpoint 已存在，其归属会更新为当前用户。
+      operationId: subscribePush
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushSubscribeRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/push/unsubscribe:
+    post:
+      tags: [通知与推送]
+      summary: 取消 Web Push 订阅
+      description: 只删除属于当前用户的指定 endpoint；端点不存在或省略请求体时也幂等成功。
+      operationId: unsubscribePush
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushUnsubscribeRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/push/vapid-public:
+    get:
+      tags: [通知与推送]
+      summary: 获取 VAPID 公钥
+      operationId: getVapidPublicKey
+      responses:
+        '200':
+          description: Base64url 编码的未压缩 P-256 公钥
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VapidPublicKeyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/admin/notify:
+    post:
+      tags: [管理与公告]
+      summary: 发送全站通知
+      description: 仅超级管理员可用，同时创建站内通知并向订阅用户投递 Push。
+      operationId: notifyAllUsers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminNotifyRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/notify/user:
+    post:
+      tags: [管理与公告]
+      summary: 发送单用户通知
+      description: 仅超级管理员可用，同时创建站内通知并尝试投递 Push。
+      operationId: notifyUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminNotifyUserRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/posts:
+    get:
+      tags: [管理与公告]
+      summary: 获取后台帖子列表
+      description: 仅超级管理员可用；只返回年级帖和社区帖，包含软删除记录且不分页。
+      operationId: adminListPosts
+      responses:
+        '200':
+          description: 后台帖子列表；每个帖子可额外包含 scopeLabel。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/posts/delete:
+    post:
+      tags: [管理与公告]
+      summary: 后台删除帖子
+      description: 仅超级管理员可用；仅处理年级帖和社区帖，采用软删除。
+      operationId: adminDeletePost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeletePostRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/users:
+    get:
+      tags: [管理与公告]
+      summary: 获取后台用户名录
+      description: 仅超级管理员可用；按注册时间降序。传 page 时每页 50 人，省略时兼容返回全部；total 是全站用户总数。
+      operationId: adminListUsers
+      parameters:
+        - name: name
+          in: query
+          required: false
+          description: 同时搜索展示名/注册名、真实姓名和班级标签；服务器截取前 20 个字符。
+          schema:
+            type: string
+            maxLength: 20
+          example: 张三
+        - name: q
+          in: query
+          required: false
+          deprecated: true
+          description: name 的兼容别名；同时传入时以 name 为准。
+          schema:
+            type: string
+            maxLength: 20
+          example: 张三
+        - name: page
+          in: query
+          required: false
+          description: 从 1 开始的页码，每页 50 人；省略时返回全部匹配用户。
+          schema:
+            type: integer
+            minimum: 1
+          example: 1
+      responses:
+        '200':
+          description: 后台用户名录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/users/delete:
+    post:
+      tags: [管理与公告]
+      summary: 注销用户
+      description: 不能注销超级管理员；班级创建者必须先转让身份。帖子、评论与私信记录会保留。
+      operationId: adminDeleteUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserIdRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/changelog:
+    get:
+      tags: [管理与公告]
+      summary: 获取版本更新公告
+      operationId: getChangelog
+      responses:
+        '200':
+          description: 版本公告；未设置时字符串为空且时间为 0。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangelogResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [管理与公告]
+      summary: 编辑版本更新公告
+      description: 仅超级管理员可用；省略请求体或 text 时会将公告清空。
+      operationId: updateChangelog
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangelogRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/developers:
+    get:
+      tags: [管理与公告]
+      summary: 获取开发者团队
+      description: 返回所有角色为 super 的用户。
+      operationId: listDevelopers
+      responses:
+        '200':
+          description: 开发者列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeveloperListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/chat:
+    get:
+      tags: [即时消息]
+      summary: 获取班级群聊
+      description: 仅班级正式成员或超级管理员可读；传 after 时返回时间戳大于或等于该值的全部消息，未传或为 0 时返回最近 100 条。
+      operationId: getClassChat
+      parameters:
+        - name: classId
+          in: query
+          required: true
+          description: 班级 ID
+          schema:
+            type: string
+          example: c17f3a12
+        - name: after
+          in: query
+          required: false
+          description: 仅返回 at 大于或等于该值的消息，Unix 毫秒时间戳。
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          example: 1786780800000
+      responses:
+        '200':
+          description: 群公告、免打扰状态和消息列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [即时消息]
+      summary: 发送班级群消息
+      description: 仅正式成员可用；班级只保留最近 500 条，提及成员会创建通知。
+      operationId: sendClassChatMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatMessageRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/chat/announcement:
+    post:
+      tags: [即时消息]
+      summary: 发布班级群公告
+      description: 仅班级管理员或超级管理员可用；覆盖旧公告并通知除操作者外的全体成员。
+      operationId: publishChatAnnouncement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatAnnouncementRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/chat/mute:
+    post:
+      tags: [即时消息]
+      summary: 设置班级群免打扰
+      description: 当前实现不要求调用者是该班成员。
+      operationId: setChatMute
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatMuteRequest'
+      responses:
+        '200':
+          description: 更新后的免打扰状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMuteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/dm:
+    get:
+      tags: [即时消息]
+      summary: 获取私信会话
+      description: 传 after 时返回其后的全部消息，否则返回最近 50 条；不能与自己私信。
+      operationId: getDirectMessages
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          description: 对话目标用户 ID
+          schema:
+            type: string
+          example: u5c3b291
+        - name: after
+          in: query
+          required: false
+          description: 仅返回 at 大于该值的消息，Unix 毫秒时间戳。
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          example: 1786780800000
+      responses:
+        '200':
+          description: 对话目标和消息列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectMessageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [即时消息]
+      summary: 发送私信
+      description: 文字和媒体至少一项；全站仅保留最近 10,000 条私信。
+      operationId: sendDirectMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectMessageRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/poll:
+    get:
+      tags: [即时消息]
+      summary: 轮询新消息
+      description: after 无效或为 0 时默认使用当前时间前 60 秒；群聊和特别关心帖子各最多返回 20 条。
+      operationId: pollMessages
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: 起始 Unix 毫秒时间戳。
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          example: 1786780800000
+      responses:
+        '200':
+          description: 聚合的新群消息和特别关心帖子
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PollResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/care:
+    post:
+      tags: [用户关系]
+      summary: 切换特别关心
+      description: 不能将自己设为特别关心。
+      operationId: setCare
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CareRequest'
+      responses:
+        '200':
+          description: 更新后的特别关心状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/cares:
+    get:
+      tags: [用户关系]
+      summary: 获取特别关心列表
+      operationId: listCares
+      responses:
+        '200':
+          description: 特别关心用户列表；其中 name 为注册昵称。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/users/find:
+    get:
+      tags: [用户关系]
+      summary: 搜索用户
+      description: 昵称或注册名子串匹配，最多返回十条；privateProfile 是兼容旧字段。
+      operationId: findUsers
+      parameters:
+        - name: name
+          in: query
+          required: false
+          description: 搜索关键词；服务器截取前 20 个字符，空值返回空数组。
+          schema:
+            type: string
+            maxLength: 20
+          example: 张三
+      responses:
+        '200':
+          description: 用户搜索结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserFindResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/admin/feedback:
+    get:
+      tags: [反馈与举报]
+      summary: 获取全部反馈和举报
+      description: 仅超级管理员可用，按创建时间降序且不分页。
+      operationId: adminListFeedback
+      responses:
+        '200':
+          description: 包含作者信息的反馈列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminFeedbackListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/feedback/reply:
+    post:
+      tags: [反馈与举报]
+      summary: 回复反馈或举报
+      description: 仅超级管理员可用；重复回复会覆盖旧回复并通知提交者。
+      operationId: replyFeedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackReplyRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/feedback:
+    post:
+      tags: [反馈与举报]
+      summary: 提交反馈或举报
+      description: kind 仅在值为 report 时表示举报，其他值均按 feedback 处理；提交后通知超级管理员。
+      operationId: createFeedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/feedback/mine:
+    get:
+      tags: [反馈与举报]
+      summary: 获取我的反馈和举报
+      description: 按创建时间降序且不分页。
+      operationId: listMyFeedback
+      responses:
+        '200':
+          description: 当前用户提交的反馈列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/privacy:
+    post:
+      tags: [用户主页]
+      summary: 保存隐私设置
+      description: 覆盖式更新；privacy 中未提供的子字段会被写为 false，应提交完整对象。非法 visibility 会被忽略。
+      operationId: updatePrivacy
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrivacyRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/profile:
+    get:
+      tags: [用户主页]
+      summary: 查看用户主页
+      description: 受主页整体可见性及字段级隐私控制；被整体拒绝时错误体含 blocked=true。
+      operationId: getProfile
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          description: 目标用户 ID
+          schema:
+            type: string
+          example: u5c3b291
+      responses:
+        '200':
+          description: 经访问控制过滤后的用户主页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [用户主页]
+      summary: 编辑自己的主页
+      description: 覆盖式更新；遗漏的数组和联系方式会被重置为空。
+      operationId: updateProfile
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/profile/access/list:
+    get:
+      tags: [用户主页]
+      summary: 获取主页访问申请列表
+      description: 入站和出站申请均按时间降序且不分页。
+      operationId: listProfileAccessRequests
+      responses:
+        '200':
+          description: 收到和发出的主页访问申请
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileAccessListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/profile/access/review:
+    post:
+      tags: [用户主页]
+      summary: 审核主页访问申请
+      description: 仅被申请人可处理；批准会将申请者加入主页 allowList。
+      operationId: reviewProfileAccess
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewApplicationRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/profile/request-access:
+    post:
+      tags: [用户主页]
+      summary: 申请主页访问权
+      description: 不能申请自己、重复申请或申请已经在 allowList 中的用户。
+      operationId: requestProfileAccess
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserIdRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/upload:
+    post:
+      tags: [文件上传]
+      summary: 上传单个图片或视频
+      description: |
+        请求体是单个文件的原始二进制，不使用 JSON 或 multipart 包装。图片上限 20 MiB，
+        视频上限 200 MiB；每个用户每滚动一小时最多成功上传 30 个文件。服务端校验文件头的
+        图片/视频大类，不校验同类中的具体扩展名是否匹配。
+      operationId: uploadFile
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          description: 文件大类；除 video 外的值均按 image 处理。
+          schema:
+            type: string
+            enum: [image, video]
+            default: image
+          example: image
+        - name: ext
+          in: query
+          required: false
+          description: 保存扩展名。图片允许 jpg/jpeg/png/gif/webp，视频允许 mp4/mov/webm/m4v；非法值会回退为 jpg 或 mp4。
+          schema:
+            type: string
+            enum: [jpg, jpeg, png, gif, webp, mp4, mov, webm, m4v]
+          example: png
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+            example: "<binary file content>"
+      responses:
+        '200':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: 48-character hexadecimal session token
+      description: 登录或注册成功后返回的 48 位十六进制 Token；连续 30 天无活动后过期，活跃使用超过 24 小时会滑动续期。
+  responses:
+    Ok:
+      description: 操作成功
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OkResponse'
+    Message:
+      description: 操作成功并返回提示消息
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MessageResponse'
+    BadRequest:
+      description: 请求体无法解析、超过 1 MiB，或字段/业务参数无效
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: VALIDATION
+            error: 请求参数错误
+    Unauthorized:
+      description: Bearer Token 缺失或无效，或登录凭据错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: UNAUTHORIZED
+            error: 请先登录
+    Forbidden:
+      description: 已登录但权限不足，或资源隐私策略拒绝访问
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: FORBIDDEN
+            error: 无权限
+    NotFound:
+      description: 指定的用户、班级、帖子、社区、申请或其他资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: NOT_FOUND
+            error: 资源不存在
+    Conflict:
+      description: 重复申请、名称冲突、已处理状态或当前状态不允许操作
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: CONFLICT
+            error: 该操作与当前状态冲突
+    UnprocessableEntity:
+      description: 语义校验失败的兼容响应；当前 server.js 通常将此类错误返回为 400
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: VALIDATION
+            error: 请求语义校验失败
+    PayloadTooLarge:
+      description: 上传文件超过图片 20 MiB 或视频 200 MiB 上限
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: PAYLOAD_TOO_LARGE
+            error: 图片超过 20MB 上限
+    TooManyRequests:
+      description: 当前用户在滚动一小时内已成功上传 30 个文件
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: RATE_LIMITED
+            error: 上传太频繁了，请一小时后再试
+    InternalServerError:
+      description: 服务端未预期错误；当前源码仅在上传写盘失败时显式返回 500
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: INTERNAL
+            error: 上传失败
+    ServiceUnavailable:
+      description: 维护锁定中，或服务端 Web Push 能力不可用
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: MAINTENANCE
+            error: 网站维护中
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, error]
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - METHOD_NOT_ALLOWED
+            - CONFLICT
+            - PAYLOAD_TOO_LARGE
+            - RATE_LIMITED
+            - INTERNAL
+            - MAINTENANCE
+            - ERROR
+          description: 由 HTTP 状态码映射得到的稳定机器码；未知错误状态使用 ERROR。
+          example: VALIDATION
+        error:
+          type: string
+          description: 面向用户的错误消息
+          example: 请先登录
+        blocked:
+          type: boolean
+          description: 主页整体可见性拒绝访问时为 true。
+          example: true
+        needPlain:
+          type: boolean
+          description: 旧登录凭据迁移场景中，提示兼容客户端补发明文密码。
+          example: true
+    OkResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+    MessageResponse:
+      type: object
+      required: [ok, message]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        message:
+          type: string
+          description: 面向用户的操作结果提示
+          example: 操作成功
+    IdRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 目标资源 ID
+          example: p8f1c2d3
+    PopupAckRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          maxLength: 40
+          description: 要确认的当前公告 ID；缺失或不是当前公告时操作仍幂等成功但不记录。
+          example: pop8f1c2d3
+    UserIdRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 目标用户 ID
+          example: u5c3b291
+    ClassIdRequest:
+      type: object
+      required: [classId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID
+          example: c17f3a12
+    ClassUserRequest:
+      type: object
+      required: [classId, userId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID
+          example: c17f3a12
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 目标用户 ID
+          example: u5c3b291
+    RegisterRequest:
+      type: object
+      description: realName 为当前字段，name 是兼容旧客户端的别名；二者至少提供一个。
+      required: [passwordHash, grade, classNum, human, agree]
+      anyOf:
+        - required: [realName]
+        - required: [name]
+      properties:
+        realName:
+          type: string
+          minLength: 2
+          maxLength: 8
+          description: 真实姓名；与班级共同构成唯一身份。
+          example: 张三
+        name:
+          type: string
+          minLength: 2
+          maxLength: 8
+          deprecated: true
+          description: realName 的兼容旧字段。
+          example: 张三
+        nickname:
+          type: string
+          maxLength: 20
+          description: 站内昵称；为空时使用真实姓名，超长部分会被截断。
+          example: 小张
+        passwordHash:
+          type: string
+          pattern: '^[0-9A-Fa-f]{64}$'
+          writeOnly: true
+          description: 客户端对密码计算的 SHA-256 十六进制摘要；服务端会转为小写。
+          example: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+        grade:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: '^[0-9０-９一二三四五六七八九十]{1,4}$'
+          description: 届数。
+          example: "25"
+        classNum:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: '^[0-9０-９一二三四五六七八九十]{1,4}$'
+          description: 班号。
+          example: "7"
+        human:
+          type: boolean
+          enum: [true]
+          description: 必须严格为 true，表示完成人机验证。
+          example: true
+        agree:
+          type: boolean
+          enum: [true]
+          description: 必须严格为 true，表示同意用户协议。
+          example: true
+      example:
+        realName: 张三
+        nickname: 小张
+        passwordHash: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+        grade: "25"
+        classNum: "7"
+        human: true
+        agree: true
+    LoginRequest:
+      type: object
+      description: 推荐传 passwordHash；password 仅用于旧账号凭据迁移，二者至少提供一个。现代账号应同时传 grade 与 classNum；无班级标签的极旧账号可省略二者。
+      required: [name]
+      anyOf:
+        - required: [passwordHash]
+        - required: [password]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 20
+          description: 真实姓名；旧账号可能按注册名匹配。
+          example: 张三
+        grade:
+          type: string
+          maxLength: 4
+          description: 届数；现代账号登录必填，极旧的无班级标签账号可省略。
+          example: "25"
+        classNum:
+          type: string
+          maxLength: 4
+          description: 班号；现代账号登录必填，极旧的无班级标签账号可省略。
+          example: "7"
+        passwordHash:
+          type: string
+          pattern: '^[0-9A-Fa-f]{64}$'
+          writeOnly: true
+          description: 推荐的客户端 SHA-256 十六进制摘要。
+          example: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+        password:
+          type: string
+          writeOnly: true
+          deprecated: true
+          description: 仅兼容旧客户端的明文密码字段。
+          example: example-password
+      example:
+        name: 张三
+        grade: "25"
+        classNum: "7"
+        passwordHash: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+    ChangeClassRequest:
+      type: object
+      required: [grade, classNum]
+      properties:
+        grade:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: '^[0-9０-９一二三四五六七八九十]{1,4}$'
+          description: 新班级届数。
+          example: "25"
+        classNum:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: '^[0-9０-９一二三四五六七八九十]{1,4}$'
+          description: 新班级班号。
+          example: "8"
+    ConfirmRealNameRequest:
+      type: object
+      required: [realName]
+      properties:
+        realName:
+          type: string
+          minLength: 2
+          maxLength: 8
+          description: 一次性确认的真实姓名。
+          example: 张三
+    NicknameRequest:
+      type: object
+      required: [nickname]
+      properties:
+        nickname:
+          type: string
+          minLength: 1
+          maxLength: 20
+          description: 新站内昵称；超长部分会被截断。
+          example: 小张
+    CreateClassRequest:
+      type: object
+      required: [grade, classNum, position]
+      properties:
+        grade:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: '^[0-9０-９一二三四五六七八九十]{1,4}$'
+          description: 届数。
+          example: "25"
+        classNum:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: '^[0-9０-９一二三四五六七八九十]{1,4}$'
+          description: 班号。
+          example: "7"
+        position:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: 申请人在班内的职务。
+          example: 班长
+        contact:
+          type: string
+          maxLength: 60
+          description: 联系方式；超长部分会被截断。
+          example: wechat_zhangsan
+        birthday:
+          type: string
+          maxLength: 20
+          description: 生日文本；超长部分会被截断。
+          example: 2007-01-01
+        intro:
+          type: string
+          maxLength: 500
+          description: 自我介绍；超长部分会被截断。
+          example: 大家好，我是张三。
+    JoinClassRequest:
+      type: object
+      required: [classId, position]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 目标班级 ID。
+          example: c17f3a12
+        position:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: 班内职务；无职务可填“同学”。
+          example: 同学
+        contact:
+          type: string
+          maxLength: 60
+          description: 联系方式。
+          example: wechat_zhangsan
+        birthday:
+          type: string
+          maxLength: 20
+          description: 生日文本。
+          example: 2007-01-01
+        intro:
+          type: string
+          maxLength: 500
+          description: 自我介绍。
+          example: 大家好。
+    ReviewApplicationRequest:
+      type: object
+      required: [id, action]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: 申请 ID。
+          example: ca82bf91
+        action:
+          type: string
+          enum: [approve, reject]
+          description: 审核动作。
+          example: approve
+    ClassIntroRequest:
+      type: object
+      required: [classId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        intro:
+          type: string
+          maxLength: 5000
+          description: 班级介绍，可为空；超长部分会被截断。
+          example: 欢迎来到我们的班级主页。
+    SetClassAdminRequest:
+      type: object
+      required: [classId, userId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 目标成员 ID。
+          example: u5c3b291
+        isAdmin:
+          type: boolean
+          default: false
+          description: true 授予，false 取消；缺失时实现按 false 处理。
+          example: true
+    DissolveClassRequest:
+      type: object
+      required: [classId, reason]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: 解散原因；超长部分会被截断。
+          example: 班级资料重复创建
+    ClassNicknameRequest:
+      type: object
+      required: [classId, userId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 目标成员 ID。
+          example: u5c3b291
+        nickname:
+          type: string
+          maxLength: 20
+          description: 新群昵称；空字符串表示恢复默认。
+          example: 三哥
+    VisitApplyRequest:
+      type: object
+      required: [classId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 目标班级 ID。
+          example: c17f3a12
+        message:
+          type: string
+          maxLength: 300
+          description: 访问申请说明，可为空。
+          example: 想看看老同学们的近况。
+    VisitReviewRequest:
+      type: object
+      required: [id, action]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: 访问申请 ID。
+          example: va54c2f1
+        action:
+          type: string
+          enum: [approve, reject]
+          description: 审核动作。
+          example: approve
+        longTerm:
+          type: boolean
+          default: false
+          description: 批准时是否授予长期访客权限。
+          example: true
+    VisitorInviteResponseRequest:
+      type: object
+      required: [id, action]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: 长期访客邀请 ID。
+          example: ia93ae71
+        action:
+          type: string
+          enum: [accept, decline]
+          description: 邀请回应动作。
+          example: accept
+    SetLongTermVisitorRequest:
+      type: object
+      required: [classId, userId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 访客用户 ID。
+          example: u5c3b291
+        longTerm:
+          type: boolean
+          default: false
+          description: true 设为长期访客，false 取消长期属性；缺失时实现按 false 处理。
+          example: true
+    PostMediaInput:
+      type: object
+      required: [url]
+      properties:
+        type:
+          type: string
+          enum: [image, video]
+          default: image
+          description: 非 video 值会按 image 处理。
+          example: image
+        url:
+          type: string
+          maxLength: 200
+          pattern: '^/uploads/'
+          description: 本站上传文件 URL；非 /uploads/ 前缀的项目会被丢弃。
+          example: /uploads/m17f3a12.png
+    MessageMediaInput:
+      type: object
+      required: [url]
+      properties:
+        type:
+          type: string
+          enum: [image, video]
+          default: image
+          description: 非 video 值会按 image 处理。
+          example: video
+        url:
+          type: string
+          maxLength: 300
+          pattern: '^/uploads/'
+          description: 本站上传文件 URL；非 /uploads/ 前缀的项目会被丢弃。
+          example: /uploads/m91ab2c3.mp4
+    ImageInput:
+      type: object
+      required: [url]
+      properties:
+        type:
+          type: string
+          enum: [image]
+          default: image
+          description: 评论媒体仅支持图片。
+          example: image
+        url:
+          type: string
+          maxLength: 300
+          pattern: '^/uploads/'
+          description: 本站图片 URL。
+          example: /uploads/m17f3a12.png
+    PostVisibilityInput:
+      type: object
+      oneOf:
+        - description: 全部用户可见；mode 省略时也使用本分支。
+          type: object
+          properties:
+            mode:
+              type: string
+              enum: [all]
+        - description: 仅名单内用户可见。
+          type: object
+          required: [mode, userIds]
+          properties:
+            mode:
+              type: string
+              enum: [include]
+            userIds:
+              type: array
+              minItems: 1
+        - description: 名单内用户不可见。
+          type: object
+          required: [mode, userIds]
+          properties:
+            mode:
+              type: string
+              enum: [exclude]
+            userIds:
+              type: array
+              minItems: 1
+      properties:
+        mode:
+          type: string
+          enum: [all, include, exclude]
+          default: all
+          description: 全部可见、仅名单可见或名单不可见；非法值按 all 处理。
+          example: include
+        userIds:
+          type: array
+          maxItems: 100
+          description: include/exclude 时所涉用户 ID；服务器去除无效用户并保留前 100 个，过滤后为空会返回 400。
+          items:
+            type: string
+            maxLength: 40
+          example: [u5c3b291, u7ad930c]
+    CreatePostRequest:
+      type: object
+      description: text 和 media 至少提供一个非空值；scope 非 grade/forum 时按 class 处理。
+      anyOf:
+        - required: [text]
+        - required: [media]
+      oneOf:
+        - description: 班级帖；scope 省略时也按 class 处理。
+          required: [classId]
+          properties:
+            scope:
+              type: string
+              enum: [class]
+        - description: 年级帖。
+          required: [scope]
+          properties:
+            scope:
+              type: string
+              enum: [grade]
+        - description: 社区帖。
+          required: [scope, forumId]
+          properties:
+            scope:
+              type: string
+              enum: [forum]
+      properties:
+        scope:
+          type: string
+          enum: [class, grade, forum]
+          default: class
+          description: 帖子范围。
+          example: class
+        classId:
+          type: string
+          maxLength: 40
+          description: scope=class 时所需的班级 ID。
+          example: c17f3a12
+        forumId:
+          type: string
+          maxLength: 40
+          description: scope=forum 时所需的社区 ID。
+          example: fo9ab412
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          pattern: '\S'
+          description: 正文；超长部分会被截断，可由媒体替代。
+          example: 大家好，这是毕业聚会照片。
+        media:
+          type: array
+          minItems: 1
+          maxItems: 9
+          description: 最多保留九个有效本站媒体地址。
+          items:
+            $ref: '#/components/schemas/PostMediaInput'
+        visibility:
+          $ref: '#/components/schemas/PostVisibilityInput'
+      example:
+        scope: class
+        classId: c17f3a12
+        text: 大家好，这是毕业聚会照片。
+        media:
+          - type: image
+            url: /uploads/m17f3a12.png
+        visibility:
+          mode: all
+          userIds: []
+    DeletePostRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: 帖子 ID。
+          example: p8f1c2d3
+        reason:
+          type: string
+          maxLength: 200
+          description: 管理员删除原因；为空时后台接口使用默认违规原因。
+          example: 内容违反社区规范
+    EditPostRequest:
+      type: object
+      description: id 必填；text 与 media 更新后的有效内容至少保留一项。
+      required: [id]
+      anyOf:
+        - required: [text]
+        - required: [media]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 要编辑的帖子 ID。
+          example: p8f1c2d3
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          pattern: '\S'
+          description: 更新后的正文；超长部分会被截断，可由媒体替代。
+          example: 更新后的毕业聚会照片说明。
+        media:
+          type: array
+          maxItems: 9
+          description: 更新后的完整媒体列表；传空数组可在保留正文时清空媒体。
+          items:
+            $ref: '#/components/schemas/PostMediaInput'
+    CreateCommentRequest:
+      type: object
+      description: text 和 media 至少提供一个非空值。
+      required: [id]
+      anyOf:
+        - required: [text]
+        - required: [media]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: 帖子 ID。
+          example: p8f1c2d3
+        text:
+          type: string
+          minLength: 1
+          maxLength: 300
+          pattern: '\S'
+          description: 评论正文；超长部分会被截断，可由图片替代。
+          example: 好久不见！
+        media:
+          type: array
+          minItems: 1
+          maxItems: 3
+          description: 最多三张本站图片。
+          items:
+            $ref: '#/components/schemas/ImageInput'
+        replyTo:
+          type: string
+          description: 可选的被回复评论 ID。
+          example: cm34b09f
+    DeleteCommentRequest:
+      type: object
+      required: [id, commentId]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 帖子 ID。
+          example: p8f1c2d3
+        commentId:
+          type: string
+          minLength: 1
+          description: 评论 ID。
+          example: cm34b09f
+    ForumTag:
+      type: string
+      enum:
+        - 游戏
+        - 音乐
+        - 影视
+        - 动漫
+        - 文学
+        - 艺术
+        - 人文
+        - 历史
+        - 数科
+        - 编程
+        - 专业
+        - 大学
+        - 升学
+        - 就业
+        - 体育
+        - 电竞
+        - 娱乐
+        - 抽象
+        - 回忆
+        - 社团
+        - 美食
+        - 旅行
+        - 摄影
+        - 情感
+      description: 站方预设的社区标签。
+      example: 摄影
+    CreateForumRequest:
+      type: object
+      required: [title, tags]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: 社区主题；超长部分会被截断。
+          example: 匡园摄影社
+        desc:
+          type: string
+          maxLength: 200
+          description: 社区描述；超长部分会被截断。
+          example: 分享校园与校友摄影作品。
+        tags:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          description: 社区标签；服务端去重并只保留前三个合法标签。
+          items:
+            $ref: '#/components/schemas/ForumTag'
+          example: [摄影, 旅行]
+        joinApproval:
+          type: boolean
+          default: false
+          description: 新成员加入是否需要发起者审核。
+          example: true
+    ForumSettingsRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 社区 ID。
+          example: fo9ab412
+        tags:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          description: 新的完整标签列表；省略时保持不变。
+          items:
+            $ref: '#/components/schemas/ForumTag'
+          example: [摄影, 艺术]
+        joinApproval:
+          type: boolean
+          description: 是否开启加入审核；省略时保持不变。
+          example: true
+    JoinForumRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 社区 ID。
+          example: fo9ab412
+        name:
+          type: string
+          minLength: 1
+          maxLength: 12
+          description: 申请人姓名；目标社区开启加入审核时必填。
+          example: 张三
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 加入理由；目标社区开启加入审核时必填。
+          example: 我喜欢校园摄影，希望一起交流。
+    ReviewForumJoinRequest:
+      type: object
+      required: [id, userId]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 社区 ID。
+          example: fo9ab412
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 待审核申请人的用户 ID。
+          example: u5c3b291
+        action:
+          type: string
+          enum: [approve, reject]
+          default: reject
+          description: 审核动作；省略时当前实现按 reject 处理。
+          example: approve
+    ForumUserRequest:
+      type: object
+      required: [id, userId]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: 社区 ID。
+          example: fo9ab412
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 目标成员 ID。
+          example: u5c3b291
+    CreateAlbumRequest:
+      type: object
+      required: [classId, title]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        title:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: 相册名称；超长部分会被截断。
+          example: 毕业旅行
+        desc:
+          type: string
+          maxLength: 200
+          description: 相册描述。
+          example: 2025 届毕业旅行照片。
+    DeleteAlbumRequest:
+      type: object
+      required: [classId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        albumId:
+          type: string
+          maxLength: 40
+          description: 相册 ID；缺失或不存在时删除操作幂等成功。
+          example: al81bc29
+    UpdateAlbumRequest:
+      type: object
+      required: [classId, albumId, title]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        albumId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 相册 ID。
+          example: al81bc29
+        title:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: 新相册名称。
+          example: 毕业旅行精选
+        desc:
+          type: string
+          maxLength: 200
+          description: 新相册描述。
+          example: 精选照片。
+    AlbumUploadRequest:
+      type: object
+      required: [classId, albumId, url]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        albumId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 相册 ID。
+          example: al81bc29
+        url:
+          type: string
+          maxLength: 200
+          pattern: '^/uploads/'
+          description: 先由 /api/upload 返回的本站文件 URL。
+          example: /uploads/m17f3a12.png
+        type:
+          type: string
+          enum: [image, video]
+          default: image
+          description: 媒体类型；缺失或非 video 值会按 image 处理。
+          example: image
+        caption:
+          type: string
+          maxLength: 100
+          description: 媒体说明。
+          example: 校门口合影
+    AlbumItemRequest:
+      type: object
+      required: [classId, albumId, itemId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        albumId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 相册 ID。
+          example: al81bc29
+        itemId:
+          type: string
+          minLength: 1
+          description: 相册媒体项目 ID。
+          example: ai90ed72
+    UpdateAlbumItemRequest:
+      type: object
+      required: [classId, albumId, itemId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        albumId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 相册 ID。
+          example: al81bc29
+        itemId:
+          type: string
+          minLength: 1
+          description: 相册媒体项目 ID。
+          example: ai90ed72
+        caption:
+          type: string
+          maxLength: 100
+          description: 新媒体说明，可为空。
+          example: 2025 年夏天
+    PushSubscribeRequest:
+      type: object
+      required: [subscription]
+      properties:
+        subscription:
+          $ref: '#/components/schemas/PushSubscriptionInput'
+      example:
+        subscription:
+          endpoint: https://push-service.example/subscriptions/abc
+          keys:
+            p256dh: example-p256dh-key
+            auth: example-auth-secret
+    PushSubscriptionInput:
+      type: object
+      required: [endpoint, keys]
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 500
+          pattern: '^https://'
+          description: Push 服务的 HTTPS 订阅端点。
+          example: https://push-service.example/subscriptions/abc
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh:
+              type: string
+              minLength: 1
+              description: 客户端 P-256 ECDH 公钥。
+              example: example-p256dh-key
+            auth:
+              type: string
+              minLength: 1
+              description: 客户端认证密钥。
+              example: example-auth-secret
+    PushUnsubscribeRequest:
+      type: object
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          description: 要取消的 Push 订阅端点；缺失时实现以空字符串执行幂等 no-op。
+          example: https://push-service.example/subscriptions/abc
+    AdminNotifyRequest:
+      type: object
+      required: [title, content]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: 通知标题。
+          example: 系统维护通知
+        content:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: 通知正文。
+          example: 系统将于今晚 22:00 进行维护。
+    AdminNotifyUserRequest:
+      type: object
+      required: [userId, title, content]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 接收用户 ID。
+          example: u5c3b291
+        title:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: 通知标题。
+          example: 资料审核提醒
+        content:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: 通知正文。
+          example: 请补充班级资料。
+    ChangelogRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          maxLength: 5000
+          description: 版本更新公告，可为空；超长部分会被截断。
+          example: v1.0：上线班级相册与私信功能。
+    ChatMessageRequest:
+      type: object
+      required: [classId, text]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: 消息正文；超长部分会被截断。
+          example: 大家周末有空吗？
+        mentions:
+          type: array
+          maxItems: 20
+          description: 有效成员 ID；all 表示全体且仅班级管理员可用。
+          items:
+            type: string
+            maxLength: 40
+          example: [u5c3b291, all]
+    ChatAnnouncementRequest:
+      type: object
+      required: [classId, text]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: 公告正文；超长部分会被截断。
+          example: 本周六举行校友聚会。
+    ChatMuteRequest:
+      type: object
+      required: [classId]
+      properties:
+        classId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 班级 ID。
+          example: c17f3a12
+        muted:
+          type: boolean
+          default: false
+          description: 是否开启免打扰；缺失时实现按 false 处理。
+          example: true
+    DirectMessageRequest:
+      type: object
+      description: text 和 media 至少提供一个非空值。
+      required: [toId]
+      anyOf:
+        - required: [text]
+        - required: [media]
+      properties:
+        toId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 接收用户 ID。
+          example: u5c3b291
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: '\S'
+          description: 私信正文；超长部分会被截断，可由媒体替代。
+          example: 老同学，好久不见！
+        media:
+          type: array
+          minItems: 1
+          maxItems: 3
+          description: 最多三个本站图片或视频。
+          items:
+            $ref: '#/components/schemas/MessageMediaInput'
+    CareRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 目标用户 ID。
+          example: u5c3b291
+        on:
+          type: boolean
+          default: false
+          description: true 设为特别关心，false 取消；缺失时实现按 false 处理。
+          example: true
+    FeedbackRequest:
+      type: object
+      required: [text]
+      oneOf:
+        - description: 普通反馈；kind 省略时也按 feedback 处理。
+          properties:
+            kind:
+              type: string
+              enum: [feedback]
+        - description: 举报，必须提供 target。
+          required: [kind, target]
+          properties:
+            kind:
+              type: string
+              enum: [report]
+      properties:
+        kind:
+          type: string
+          enum: [feedback, report]
+          default: feedback
+          description: report 表示举报；其他实现输入会归一化为 feedback。
+          example: report
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '\S'
+          description: 反馈或举报描述；超长部分会被截断。
+          example: 发现一条不当内容，请核查。
+        target:
+          type: string
+          maxLength: 100
+          pattern: '\S'
+          description: 举报对象；kind=report 时必填。
+          example: 帖子 p8f1c2d3
+        screenshot:
+          type: string
+          maxLength: 200
+          pattern: '^$|^/uploads/'
+          description: 可选的本站截图 URL；非空时必须以 /uploads/ 开头。
+          example: /uploads/m17f3a12.png
+    FeedbackReplyRequest:
+      type: object
+      required: [id, reply]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: 反馈或举报 ID。
+          example: fb7ed930
+        reply:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: 管理员回复；超长部分会被截断。
+          example: 已收到，我们会尽快核实。
+    PrivacySettings:
+      type: object
+      properties:
+        contact:
+          type: boolean
+          default: false
+          description: 对其他用户隐藏联系方式。
+          example: true
+        birthday:
+          type: boolean
+          default: false
+          description: 对其他用户隐藏班级成员记录中的生日。
+          example: true
+        space:
+          type: boolean
+          default: false
+          description: 对其他用户隐藏职业、教育、主页区块和照片墙。
+          example: false
+        forums:
+          type: boolean
+          default: false
+          description: 对其他用户隐藏加入的社区。
+          example: false
+        dm:
+          type: boolean
+          default: false
+          description: 阻止其他用户发送私信。
+          example: false
+    PrivacyRequest:
+      type: object
+      description: privacy 缺失的子字段会全部写为 false；建议总是提交完整对象。
+      properties:
+        visibility:
+          type: string
+          enum: [class, all, private]
+          description: 主页整体可见性；非法实现输入会被忽略。
+          example: class
+        privacy:
+          $ref: '#/components/schemas/PrivacySettings'
+      example:
+        visibility: class
+        privacy:
+          contact: true
+          birthday: true
+          space: false
+          forums: false
+          dm: false
+    ProfileSectionInput:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 30
+          description: 区块标题。
+          example: 自我介绍
+        content:
+          type: string
+          maxLength: 2000
+          description: 区块正文。
+          example: 喜欢摄影和旅行。
+    EducationInput:
+      type: object
+      properties:
+        school:
+          type: string
+          maxLength: 40
+          description: 学校名称。
+          example: 南京大学
+        major:
+          type: string
+          maxLength: 40
+          description: 专业名称。
+          example: 计算机科学与技术
+        year:
+          type: string
+          maxLength: 10
+          description: 入学或毕业年份文本。
+          example: "2029"
+    ContactInfo:
+      type: object
+      properties:
+        phone:
+          type: string
+          maxLength: 30
+          description: 电话号码。
+          example: "13800000000"
+        qq:
+          type: string
+          maxLength: 20
+          description: QQ 号码。
+          example: "12345678"
+        wechat:
+          type: string
+          maxLength: 30
+          description: 微信号。
+          example: wechat_zhangsan
+        email:
+          type: string
+          maxLength: 60
+          description: 电子邮箱；当前服务仅截断，不验证格式。
+          example: zhangsan@example.com
+    NullableContactInfo:
+      type: object
+      nullable: true
+      description: 经隐私过滤后的联系方式；无权查看时整个值为 null。
+      required: [phone, qq, wechat, email]
+      properties:
+        phone:
+          type: string
+          description: 电话号码。
+          example: "13800000000"
+        qq:
+          type: string
+          description: QQ 号码。
+          example: "12345678"
+        wechat:
+          type: string
+          description: 微信号。
+          example: wechat_zhangsan
+        email:
+          type: string
+          description: 电子邮箱。
+          example: zhangsan@example.com
+    ProfileUpdateRequest:
+      type: object
+      description: 覆盖式更新。数组或 contacts 缺失时会写为空；各字符串超长部分会被截断。
+      properties:
+        nickname:
+          type: string
+          maxLength: 20
+          description: 主页昵称。
+          example: 小张
+        avatar:
+          type: string
+          maxLength: 200
+          description: /uploads/ 图片 URL，或最多保留八字符的表情文本。
+          example: /uploads/m17f3a12.png
+        signature:
+          type: string
+          maxLength: 100
+          description: 个性签名。
+          example: 山高水长，后会有期。
+        theme:
+          type: string
+          maxLength: 20
+          default: classic
+          description: 主页主题；空值写为 classic。
+          example: classic
+        tags:
+          type: array
+          maxItems: 12
+          description: 主页标签；每项最多 16 字符。
+          items:
+            type: string
+            maxLength: 16
+          example: [摄影, 程序员]
+        sections:
+          type: array
+          maxItems: 20
+          description: 自定义主页区块；标题和正文均为空的项会被删除。
+          items:
+            $ref: '#/components/schemas/ProfileSectionInput'
+        photos:
+          type: array
+          maxItems: 6
+          description: 照片墙；仅保留 /uploads/ URL。
+          items:
+            type: string
+            maxLength: 200
+            pattern: '^/uploads/'
+          example: [/uploads/m17f3a12.png]
+        contacts:
+          $ref: '#/components/schemas/ContactInfo'
+        gender:
+          type: string
+          enum: [male, female, '']
+          description: 非 male/female 的实现输入会写为空字符串。
+          example: male
+        occupation:
+          type: string
+          maxLength: 40
+          description: 职业。
+          example: 软件工程师
+        education:
+          type: array
+          maxItems: 5
+          description: 教育经历；学校和专业均为空的项会被删除。
+          items:
+            $ref: '#/components/schemas/EducationInput'
+        banner:
+          type: string
+          maxLength: 200
+          pattern: '^$|^/uploads/'
+          description: 主页横幅；非 /uploads/ URL 会写为空。
+          example: /uploads/m88ba120.jpg
+        privateProfile:
+          type: boolean
+          deprecated: true
+          description: 兼容字段；true 将整体可见性改为 private。
+          example: false
+    PublicUser:
+      type: object
+      required: [id, name, role, classLabel, classChanges]
+      properties:
+        id:
+          type: string
+          description: 用户 ID。
+          example: u5c3b291
+        name:
+          type: string
+          description: 统一展示名，主页昵称优先，否则使用注册昵称。
+          example: 小张
+        role:
+          type: string
+          enum: [user, super]
+          description: 用户角色。
+          example: user
+        classLabel:
+          type: string
+          description: 注册班级标签。
+          example: 25届高三（7）班
+        classChanges:
+          type: integer
+          minimum: 0
+          maximum: 2
+          description: 已成功修改注册班级的次数。
+          example: 0
+    RegisterResponse:
+      type: object
+      required: [token, user, classLabel, classId, className]
+      properties:
+        token:
+          type: string
+          pattern: '^[0-9a-f]{48}$'
+          description: 新建的会话 Token。
+          example: 0123456789abcdef0123456789abcdef0123456789abcdef
+        user:
+          $ref: '#/components/schemas/PublicUser'
+        classLabel:
+          type: string
+          description: 注册班级标签。
+          example: 25届高三（7）班
+        classId:
+          type: string
+          description: 匹配到的现有班级 ID；未匹配时为空字符串。
+          example: c17f3a12
+        className:
+          type: string
+          description: 匹配到的现有班级名称；未匹配时为空字符串。
+          example: 25届高三（7）班
+    LoginResponse:
+      type: object
+      required: [token, user, needRealName]
+      properties:
+        token:
+          type: string
+          pattern: '^[0-9a-f]{48}$'
+          description: 新建的会话 Token。
+          example: 0123456789abcdef0123456789abcdef0123456789abcdef
+        user:
+          $ref: '#/components/schemas/PublicUser'
+        needRealName:
+          type: boolean
+          description: 旧账号是否还需补充真实姓名。
+          example: false
+    MembershipSummary:
+      type: object
+      required: [classId, className, isAdmin]
+      properties:
+        classId:
+          type: string
+          example: c17f3a12
+        className:
+          type: string
+          example: 25届高三（7）班
+        isAdmin:
+          type: boolean
+          example: false
+    PendingClassReference:
+      type: object
+      required: [classId, className]
+      properties:
+        classId:
+          type: string
+          example: c17f3a12
+        className:
+          type: string
+          example: 25届高三（7）班
+    InvitationSummary:
+      type: object
+      required: [id, classId, className, inviterName]
+      properties:
+        id:
+          type: string
+          example: ia93ae71
+        classId:
+          type: string
+          example: c17f3a12
+        className:
+          type: string
+          example: 25届高三（7）班
+        inviterName:
+          type: string
+          example: 李四
+    PopupNotice:
+      type: object
+      nullable: true
+      description: 尚未确认的当前中央弹窗公告；没有待确认公告时为 null。
+      required: [id, title, content]
+      properties:
+        id:
+          type: string
+          maxLength: 40
+          description: 当前中央弹窗公告 ID。
+          example: pop8f1c2d3
+        title:
+          type: string
+          description: 弹窗标题。
+          example: 服务迁移公告
+        content:
+          type: string
+          description: 弹窗正文。
+          example: 同学录已迁移到新服务器，请更新收藏的网址。
+    MeResponse:
+      type: object
+      required: [user, needRealName, needProfileSetup, popup, memberships, pendingCreate, pendingJoin, pendingVisits, invitations]
+      properties:
+        user:
+          $ref: '#/components/schemas/PublicUser'
+        needRealName:
+          type: boolean
+          example: false
+        needProfileSetup:
+          type: boolean
+          example: false
+        popup:
+          $ref: '#/components/schemas/PopupNotice'
+        memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/MembershipSummary'
+        pendingCreate:
+          type: object
+          nullable: true
+          required: [className]
+          properties:
+            className:
+              type: string
+              example: 25届高三（7）班
+        pendingJoin:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingClassReference'
+        pendingVisits:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingClassReference'
+        invitations:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvitationSummary'
+    ChangeClassResponse:
+      type: object
+      required: [ok, classLabel, remaining, left, autoApplied, className]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        classLabel:
+          type: string
+          example: 25届高三（8）班
+        remaining:
+          type: integer
+          minimum: 0
+          maximum: 1
+          description: 剩余可修改次数。
+          example: 1
+        left:
+          type: array
+          description: 自动退出的原班级名称。
+          items:
+            type: string
+          example: [25届高三（7）班]
+        autoApplied:
+          type: boolean
+          description: 是否已向匹配到的新班级自动提交加入申请。
+          example: true
+        className:
+          type: string
+          description: 匹配到的新班级名称；未匹配时为空字符串。
+          example: 25届高三（8）班
+    NicknameResponse:
+      type: object
+      required: [ok, nickname, message]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        nickname:
+          type: string
+          example: 小张
+        message:
+          type: string
+          example: 昵称已更新
+    ApplicationStatus:
+      type: string
+      enum: [pending, approved, rejected]
+      example: pending
+    CreateApplication:
+      type: object
+      required: [id, status, createdAt, className, position, contact, birthday, intro, applicantName, userId]
+      properties:
+        id:
+          type: string
+          example: ca82bf91
+        status:
+          $ref: '#/components/schemas/ApplicationStatus'
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+        className:
+          type: string
+          example: 25届高三（7）班
+        position:
+          type: string
+          example: 班长
+        contact:
+          type: string
+          example: wechat_zhangsan
+        birthday:
+          type: string
+          example: 2007-01-01
+        intro:
+          type: string
+          example: 大家好。
+        applicantName:
+          type: string
+          example: 张三
+        userId:
+          type: string
+          example: u5c3b291
+    CreateApplicationListResponse:
+      type: object
+      required: [applications]
+      properties:
+        applications:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreateApplication'
+    DissolveApplication:
+      type: object
+      required: [id, status, createdAt, classId, className, reason, applicantName, userId]
+      properties:
+        id:
+          type: string
+          example: da72eb10
+        status:
+          $ref: '#/components/schemas/ApplicationStatus'
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+        classId:
+          type: string
+          example: c17f3a12
+        className:
+          type: string
+          example: 25届高三（7）班
+        reason:
+          type: string
+          example: 班级重复创建
+        applicantName:
+          type: string
+          example: 张三
+        userId:
+          type: string
+          example: u5c3b291
+    DissolveApplicationListResponse:
+      type: object
+      required: [applications]
+      properties:
+        applications:
+          type: array
+          items:
+            $ref: '#/components/schemas/DissolveApplication'
+    ClassSummary:
+      type: object
+      required: [id, name, grade, classNum, memberCount, joined, applied, visitApplied, hasAccess]
+      properties:
+        id:
+          type: string
+          example: c17f3a12
+        name:
+          type: string
+          example: 25届高三（7）班
+        grade:
+          type: string
+          example: "25"
+        classNum:
+          type: string
+          example: "7"
+        memberCount:
+          type: integer
+          minimum: 0
+          example: 42
+        joined:
+          type: boolean
+          example: true
+        applied:
+          type: boolean
+          example: false
+        visitApplied:
+          type: boolean
+          example: false
+        hasAccess:
+          type: boolean
+          description: 当前用户是否是正式成员或访客；超级管理员身份本身不会令该值为 true。
+          example: true
+    ClassListResponse:
+      type: object
+      required: [classes]
+      properties:
+        classes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassSummary'
+    Announcement:
+      type: object
+      nullable: true
+      description: 班级群公告；尚未发布公告时为 null。
+      required: [text, by, at]
+      properties:
+        text:
+          type: string
+          example: 本周六举行校友聚会。
+        by:
+          type: string
+          description: 发布者用户 ID。
+          example: u5c3b291
+        at:
+          type: integer
+          format: int64
+          example: 1786780800000
+    ClassViewerState:
+      type: object
+      required: [isMember, isAdmin, isCreator, isVisitor, longTerm, position]
+      properties:
+        isMember:
+          type: boolean
+          example: true
+        isAdmin:
+          type: boolean
+          example: false
+        isCreator:
+          type: boolean
+          example: false
+        isVisitor:
+          type: boolean
+          example: false
+        longTerm:
+          type: boolean
+          example: false
+        position:
+          type: string
+          example: 同学
+    ClassMember:
+      type: object
+      required: [userId, name, position, groupNick, isAdmin, joinedAt, nickname, avatar, signature]
+      properties:
+        userId:
+          type: string
+          example: u5c3b291
+        name:
+          type: string
+          description: 注册昵称；账号注销后为占位文本。
+          example: 张三
+        position:
+          type: string
+          example: 同学
+        groupNick:
+          type: string
+          example: 三哥
+        isAdmin:
+          type: boolean
+          example: false
+        joinedAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+        nickname:
+          type: string
+          example: 小张
+        avatar:
+          type: string
+          example: /uploads/m17f3a12.png
+        signature:
+          type: string
+          example: 山高水长。
+        contact:
+          type: string
+          description: 根据访问者身份和目标隐私设置可能完全省略。
+          example: wechat_zhangsan
+        birthday:
+          type: string
+          description: 根据访问者身份和目标隐私设置可能完全省略。
+          example: 2007-01-01
+    AlbumItem:
+      type: object
+      required: [id, type, url, caption, userId, ownerName, mine, createdAt]
+      properties:
+        id:
+          type: string
+          example: ai90ed72
+        type:
+          type: string
+          enum: [image, video]
+          example: image
+        url:
+          type: string
+          example: /uploads/m17f3a12.png
+        caption:
+          type: string
+          example: 校门口合影
+        userId:
+          type: string
+          example: u5c3b291
+        ownerName:
+          type: string
+          example: 张三
+        mine:
+          type: boolean
+          example: true
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+    Album:
+      type: object
+      required: [id, title, desc, createdAt, items]
+      properties:
+        id:
+          type: string
+          example: al81bc29
+        title:
+          type: string
+          example: 毕业旅行
+        desc:
+          type: string
+          example: 2025 届毕业旅行照片。
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlbumItem'
+    JoinApplicationSummary:
+      type: object
+      required: [id, applicantName, position, contact, birthday, intro, createdAt]
+      properties:
+        id:
+          type: string
+          example: ja7c92bd
+        applicantName:
+          type: string
+          example: 张三
+        position:
+          type: string
+          example: 同学
+        contact:
+          type: string
+          example: wechat_zhangsan
+        birthday:
+          type: string
+          example: 2007-01-01
+        intro:
+          type: string
+          example: 大家好。
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+    VisitApplicationSummary:
+      type: object
+      required: [id, applicantName, userId, message, createdAt]
+      properties:
+        id:
+          type: string
+          example: va54c2f1
+        applicantName:
+          type: string
+          example: 李四
+        userId:
+          type: string
+          example: u7ad930c
+        message:
+          type: string
+          example: 想看看老同学们的近况。
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+    VisitorSummary:
+      type: object
+      required: [userId, name, longTerm, since]
+      properties:
+        userId:
+          type: string
+          example: u7ad930c
+        name:
+          type: string
+          example: 李四
+        longTerm:
+          type: boolean
+          example: true
+        since:
+          type: integer
+          format: int64
+          example: 1786780800000
+    PendingInviteSummary:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          example: ia93ae71
+        name:
+          type: string
+          example: 李四
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+    ClassLogEntry:
+      type: object
+      required: [type, label, name, userId, byName, at, note]
+      properties:
+        type:
+          type: string
+          enum:
+            - view
+            - visit_approve
+            - visit_approve_longterm
+            - visit_reject
+            - longterm_add
+            - longterm_remove
+            - invite_accept
+            - invite_decline
+            - kick
+            - transfer
+            - visit_end
+            - leave
+          description: 内部日志事件类型；leave 当前没有中文映射，label 同样返回 leave。
+          example: view
+        label:
+          type: string
+          example: 来访查看
+        name:
+          type: string
+          example: 李四
+        userId:
+          type: string
+          example: u7ad930c
+        byName:
+          type: string
+          example: 张三
+        at:
+          type: integer
+          format: int64
+          example: 1786780800000
+        note:
+          type: string
+          example: ""
+    ClassDetail:
+      type: object
+      required: [id, name, intro, announcement, creatorId, memberCount, adminCount, me, members, albums]
+      properties:
+        id:
+          type: string
+          example: c17f3a12
+        name:
+          type: string
+          example: 25届高三（7）班
+        intro:
+          type: string
+          example: 欢迎来到我们的班级主页。
+        announcement:
+          $ref: '#/components/schemas/Announcement'
+        creatorId:
+          type: string
+          example: u5c3b291
+        memberCount:
+          type: integer
+          minimum: 0
+          example: 42
+        adminCount:
+          type: integer
+          minimum: 0
+          example: 2
+        me:
+          $ref: '#/components/schemas/ClassViewerState'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassMember'
+        albums:
+          type: array
+          items:
+            $ref: '#/components/schemas/Album'
+        applications:
+          type: array
+          description: 仅班级管理员或超级管理员响应中出现。
+          items:
+            $ref: '#/components/schemas/JoinApplicationSummary'
+        visitApplications:
+          type: array
+          description: 仅班级管理员或超级管理员响应中出现。
+          items:
+            $ref: '#/components/schemas/VisitApplicationSummary'
+        visitors:
+          type: array
+          description: 仅班级管理员或超级管理员响应中出现。
+          items:
+            $ref: '#/components/schemas/VisitorSummary'
+        pendingInvites:
+          type: array
+          description: 仅班级管理员或超级管理员响应中出现。
+          items:
+            $ref: '#/components/schemas/PendingInviteSummary'
+        log:
+          type: array
+          maxItems: 60
+          description: 仅班级管理员或超级管理员响应中出现，最多最近 60 条。
+          items:
+            $ref: '#/components/schemas/ClassLogEntry'
+    VisitorCandidate:
+      type: object
+      required: [id, name, invited, classes]
+      properties:
+        id:
+          type: string
+          example: u7ad930c
+        name:
+          type: string
+          description: 统一展示名。
+          example: 李四
+        invited:
+          type: boolean
+          example: false
+        classes:
+          type: array
+          items:
+            type: string
+          example: [25届高三（8）班]
+    VisitorCandidateListResponse:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/VisitorCandidate'
+    Media:
+      type: object
+      required: [type, url]
+      properties:
+        type:
+          type: string
+          enum: [image, video]
+          example: image
+        url:
+          type: string
+          description: 本站上传媒体 URL。
+          example: /uploads/m17f3a12.png
+    PostComment:
+      type: object
+      required: [id, author, authorId, text, media, at, replyToUserId, replyToName, mine]
+      properties:
+        id:
+          type: string
+          example: cm34b09f
+        author:
+          type: string
+          description: 评论作者展示名；账号注销后为占位文本。
+          example: 李四
+        authorId:
+          type: string
+          example: u7ad930c
+        text:
+          type: string
+          example: 好久不见！
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/Media'
+        at:
+          type: integer
+          format: int64
+          example: 1786780800000
+        replyToUserId:
+          type: string
+          description: 被回复用户 ID；普通评论为空字符串。
+          example: u5c3b291
+        replyToName:
+          type: string
+          description: 被回复用户展示名；普通评论为空字符串。
+          example: 小张
+        mine:
+          type: boolean
+          example: false
+    Post:
+      type: object
+      required:
+        - id
+        - scope
+        - classId
+        - grade
+        - forumId
+        - scopeLabel
+        - author
+        - authorId
+        - avatar
+        - nickname
+        - text
+        - media
+        - editedAt
+        - visibility
+        - likeCount
+        - liked
+        - favorited
+        - favoriteCount
+        - comments
+        - mine
+        - canModerate
+        - moderateLabel
+        - createdAt
+        - deleted
+        - deleteReason
+      properties:
+        id:
+          type: string
+          example: p8f1c2d3
+        scope:
+          type: string
+          enum: [class, grade, forum]
+          example: class
+        classId:
+          type: string
+          description: 班级帖的班级 ID，其他范围为空字符串。
+          example: c17f3a12
+        grade:
+          type: string
+          description: 年级帖的届数，其他范围为空字符串。
+          example: ""
+        forumId:
+          type: string
+          description: 社区帖的社区 ID，其他范围为空字符串。
+          example: ""
+        author:
+          type: string
+          description: 注册昵称；账号注销后为占位文本。
+          example: 张三
+        authorId:
+          type: string
+          example: u5c3b291
+        avatar:
+          type: string
+          example: /uploads/m17f3a12.png
+        nickname:
+          type: string
+          description: 主页昵称。
+          example: 小张
+        text:
+          type: string
+          example: 大家好，这是毕业聚会照片。
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/Media'
+        editedAt:
+          type: integer
+          format: int64
+          description: 最后编辑时间；从未编辑时为 0。
+          example: 1786784400000
+        visibility:
+          type: string
+          enum: ['', 部分可见, 部分不可见]
+          description: 响应中的展示文本；不同于请求中的 visibility 对象。
+          example: ""
+        likeCount:
+          type: integer
+          minimum: 0
+          example: 12
+        liked:
+          type: boolean
+          example: true
+        favorited:
+          type: boolean
+          example: false
+        favoriteCount:
+          type: integer
+          minimum: 0
+          example: 3
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/PostComment'
+        mine:
+          type: boolean
+          example: true
+        canModerate:
+          type: boolean
+          description: 当前用户是否可作为内容管理员删除该他人帖子。
+          example: false
+        moderateLabel:
+          type: string
+          enum: ['', 管理员, 发起者, 总管理员]
+          example: ""
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+        deleted:
+          type: boolean
+          example: false
+        deleteReason:
+          type: string
+          example: ""
+        scopeLabel:
+          type: string
+          description: 帖子来源标签；班级名、社区名或“届数 · 年级”，后台列表可能添加“社区 ·”等管理标识。
+          example: 25届 · 年级
+    PostListResponse:
+      type: object
+      required: [posts]
+      properties:
+        posts:
+          type: array
+          description: 帖子列表。
+          items:
+            $ref: '#/components/schemas/Post'
+        total:
+          type: integer
+          minimum: 0
+          description: 分页结果总数；非分页响应不返回。
+          example: 36
+        page:
+          type: integer
+          minimum: 1
+          description: 当前页码；非分页响应不返回。
+          example: 1
+        pageSize:
+          type: integer
+          enum: [10]
+          description: 每页条数；非分页响应不返回。
+          example: 10
+    CreatePostResponse:
+      type: object
+      required: [ok, post]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        post:
+          $ref: '#/components/schemas/Post'
+    EditPostResponse:
+      type: object
+      required: [ok, message, post]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        message:
+          type: string
+          example: 帖子已更新
+        post:
+          $ref: '#/components/schemas/Post'
+    LikeResponse:
+      type: object
+      required: [ok, liked, likeCount]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        liked:
+          type: boolean
+          example: true
+        likeCount:
+          type: integer
+          minimum: 0
+          example: 13
+    FavoriteResponse:
+      type: object
+      required: [ok, favorited]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        favorited:
+          type: boolean
+          example: true
+    AudienceUser:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          example: u7ad930c
+        name:
+          type: string
+          description: 注册昵称。
+          example: 李四
+    AudienceListResponse:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudienceUser'
+    ForumTagListResponse:
+      type: object
+      required: [tags]
+      properties:
+        tags:
+          type: array
+          minItems: 24
+          maxItems: 24
+          items:
+            $ref: '#/components/schemas/ForumTag'
+          example: [游戏, 音乐, 影视, 动漫, 文学, 艺术, 人文, 历史, 数科, 编程, 专业, 大学, 升学, 就业, 体育, 电竞, 娱乐, 抽象, 回忆, 社团, 美食, 旅行, 摄影, 情感]
+    ForumSummary:
+      type: object
+      required: [id, title, desc, tags, creatorName, memberCount, postCount, joined, isCreator, joinApproval, pending, createdAt]
+      properties:
+        id:
+          type: string
+          example: fo9ab412
+        title:
+          type: string
+          example: 匡园摄影社
+        desc:
+          type: string
+          example: 分享校园与校友摄影作品。
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForumTag'
+          example: [摄影, 旅行]
+        creatorName:
+          type: string
+          example: 张三
+        memberCount:
+          type: integer
+          minimum: 0
+          example: 28
+        postCount:
+          type: integer
+          minimum: 0
+          example: 16
+        joined:
+          type: boolean
+          example: true
+        isCreator:
+          type: boolean
+          example: true
+        joinApproval:
+          type: boolean
+          description: 加入社区是否需要审核。
+          example: true
+        pending:
+          type: boolean
+          description: 当前用户是否已有待审核的加入申请。
+          example: false
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+    ForumListResponse:
+      type: object
+      required: [total, page, pageSize, forums]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+          description: 筛选后的社区总数。
+          example: 18
+        page:
+          type: integer
+          minimum: 0
+          description: 当前页码；未请求分页时为 0。
+          example: 1
+        pageSize:
+          type: integer
+          enum: [10]
+          example: 10
+        forums:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForumSummary'
+    CreateForumResponse:
+      type: object
+      required: [ok, id, message]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        id:
+          type: string
+          example: fo9ab412
+        message:
+          type: string
+          example: 社区「匡园摄影社」已创建
+    JoinForumResponse:
+      type: object
+      required: [ok, message]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        pending:
+          type: boolean
+          description: 提交审核申请时为 true；直接加入时省略。
+          example: true
+        message:
+          type: string
+          example: 申请已提交，等待社区发起者审核
+    ForumMember:
+      type: object
+      required: [userId, name, nickname, avatar, isCreator]
+      properties:
+        userId:
+          type: string
+          example: u5c3b291
+        name:
+          type: string
+          description: 注册昵称。
+          example: 张三
+        nickname:
+          type: string
+          example: 小张
+        avatar:
+          type: string
+          example: /uploads/m17f3a12.png
+        isCreator:
+          type: boolean
+          example: true
+    ForumJoinApplication:
+      type: object
+      required: [userId, name, reason, at, accountName]
+      properties:
+        userId:
+          type: string
+          example: u5c3b291
+        name:
+          type: string
+          description: 申请人提交的姓名。
+          example: 张三
+        reason:
+          type: string
+          example: 我喜欢校园摄影，希望一起交流。
+        at:
+          type: integer
+          format: int64
+          example: 1786780800000
+        accountName:
+          type: string
+          description: 申请人的注册昵称。
+          example: 小张
+    ForumDetail:
+      type: object
+      required: [id, title, desc, tags, creatorName, memberCount, members, joined, isCreator, canManage, isSuper, joinApproval, myPending, pendingJoins, createdAt]
+      properties:
+        id:
+          type: string
+          example: fo9ab412
+        title:
+          type: string
+          example: 匡园摄影社
+        desc:
+          type: string
+          example: 分享校园与校友摄影作品。
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForumTag'
+          example: [摄影, 旅行]
+        creatorName:
+          type: string
+          example: 张三
+        memberCount:
+          type: integer
+          minimum: 0
+          example: 28
+        members:
+          type: array
+          nullable: true
+          description: 非成员且非超级管理员时为 null。
+          items:
+            $ref: '#/components/schemas/ForumMember'
+        joined:
+          type: boolean
+          example: true
+        isCreator:
+          type: boolean
+          example: true
+        canManage:
+          type: boolean
+          description: 当前用户是否为社区发起者或超级管理员。
+          example: true
+        isSuper:
+          type: boolean
+          example: false
+        joinApproval:
+          type: boolean
+          description: 加入社区是否需要审核。
+          example: true
+        myPending:
+          type: boolean
+          description: 当前用户是否已有待审核的加入申请。
+          example: false
+        pendingJoins:
+          type: array
+          nullable: true
+          description: 待审核加入申请；仅管理者可见，其他用户为 null。
+          items:
+            $ref: '#/components/schemas/ForumJoinApplication'
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+    Education:
+      type: object
+      required: [school, major, year]
+      properties:
+        school:
+          type: string
+          example: 南京大学
+        major:
+          type: string
+          example: 计算机科学与技术
+        year:
+          type: string
+          example: "2029"
+    DiscoveredUser:
+      type: object
+      required: [id, name, classLabel, nickname, avatar, gender, education, occupation, tags]
+      properties:
+        id:
+          type: string
+          example: u5c3b291
+        name:
+          type: string
+          description: 用户注册昵称；不是主页昵称优先的统一展示名。
+          example: 张三
+        classLabel:
+          type: string
+          example: 25届高三（7）班
+        nickname:
+          type: string
+          example: 小张
+        avatar:
+          type: string
+          example: /uploads/m17f3a12.png
+        gender:
+          type: string
+          enum: [male, female, '']
+          example: male
+        education:
+          type: array
+          items:
+            $ref: '#/components/schemas/Education'
+        occupation:
+          type: string
+          example: 软件工程师
+        tags:
+          type: array
+          items:
+            type: string
+          example: [摄影, 程序员]
+    DiscoverResponse:
+      type: object
+      required: [users, total]
+      properties:
+        users:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/DiscoveredUser'
+        total:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: 当前返回结果数量，不是全站符合条件但被截断前的总量。
+          example: 23
+    Notification:
+      type: object
+      required: [id, type, title, content, link, createdAt, read]
+      properties:
+        id:
+          type: string
+          example: n9ed2a31
+        type:
+          type: string
+          enum: [announce, violation, mention, notice, reply, access, dm]
+          description: 通知类型。
+          example: mention
+        title:
+          type: string
+          example: 张三在群聊中提到了你
+        content:
+          type: string
+          example: 大家周末有空吗？
+        link:
+          type: string
+          description: 站内跳转地址，可能为空字符串。
+          example: /class.html?id=c17f3a12
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+        read:
+          type: boolean
+          example: false
+    NotificationListResponse:
+      type: object
+      required: [notifications, unread]
+      properties:
+        notifications:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/Notification'
+        unread:
+          type: integer
+          minimum: 0
+          maximum: 50
+          description: 本次最多 50 条结果中的未读数量。
+          example: 3
+    VapidPublicKeyResponse:
+      type: object
+      required: [key]
+      properties:
+        key:
+          type: string
+          description: Base64url 编码的未压缩 P-256 公钥。
+          example: BKxExampleBase64UrlPublicKey
+    PushStatusResponse:
+      type: object
+      required: [enabled, supported]
+      properties:
+        enabled:
+          type: boolean
+          description: 当前账号是否至少有一条 Push 订阅。
+          example: true
+        supported:
+          type: boolean
+          description: 服务端是否有可用 VAPID 公钥。
+          example: true
+    Developer:
+      type: object
+      required: [id, name, classLabel, nickname, avatar, signature]
+      properties:
+        id:
+          type: string
+          example: u5c3b291
+        name:
+          type: string
+          description: 注册昵称。
+          example: 张三
+        classLabel:
+          type: string
+          example: 25届高三（7）班
+        nickname:
+          type: string
+          example: 小张
+        avatar:
+          type: string
+          example: /uploads/m17f3a12.png
+        signature:
+          type: string
+          example: 山高水长。
+    DeveloperListResponse:
+      type: object
+      required: [developers]
+      properties:
+        developers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Developer'
+    ChangelogResponse:
+      type: object
+      required: [text, updatedAt, updatedBy]
+      properties:
+        text:
+          type: string
+          example: v1.0：上线班级相册与私信功能。
+        updatedAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+        updatedBy:
+          type: string
+          description: 最后编辑者的注册昵称；未设置时为空字符串。
+          example: 张三
+    AdminUser:
+      type: object
+      required: [id, name, realName, classLabel, role, createdAt, classes, isCreator, postCount]
+      properties:
+        id:
+          type: string
+          example: u5c3b291
+        name:
+          type: string
+          description: 统一展示名。
+          example: 小张
+        realName:
+          type: string
+          description: 真实姓名，仅超级管理员接口返回。
+          example: 张三
+        classLabel:
+          type: string
+          example: 25届高三（7）班
+        role:
+          type: string
+          enum: [user, super]
+          example: user
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+        classes:
+          type: array
+          items:
+            type: string
+          example: [25届高三（7）班]
+        isCreator:
+          type: boolean
+          example: false
+        postCount:
+          type: integer
+          minimum: 0
+          description: 尚未删除的帖子数量。
+          example: 6
+    AdminUserListResponse:
+      type: object
+      required: [total, filtered, page, pageSize, users]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+          description: 全站用户总数，不受搜索和分页影响。
+          example: 100
+        filtered:
+          type: integer
+          minimum: 0
+          description: 搜索筛选后的用户总数，分页前计算。
+          example: 12
+        page:
+          type: integer
+          minimum: 0
+          description: 当前页码；未请求分页时为 0。
+          example: 1
+        pageSize:
+          type: integer
+          enum: [50]
+          example: 50
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUser'
+    ChatMessage:
+      type: object
+      required: [id, userId, author, avatar, nickname, text, mentions, mine, at]
+      properties:
+        id:
+          type: string
+          example: cm34b09f
+        userId:
+          type: string
+          example: u5c3b291
+        author:
+          type: string
+          description: 注册昵称；账号注销后为占位文本。
+          example: 张三
+        avatar:
+          type: string
+          example: /uploads/m17f3a12.png
+        nickname:
+          type: string
+          description: 班级群昵称优先，否则为主页昵称。
+          example: 三哥
+        text:
+          type: string
+          example: 大家周末有空吗？
+        mentions:
+          type: array
+          items:
+            type: string
+          example: [u7ad930c, all]
+        mine:
+          type: boolean
+          example: true
+        at:
+          type: integer
+          format: int64
+          example: 1786780800000
+    ChatResponse:
+      type: object
+      required: [muted, announcement, messages]
+      properties:
+        muted:
+          type: boolean
+          example: false
+        announcement:
+          $ref: '#/components/schemas/Announcement'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+    ChatMuteResponse:
+      type: object
+      required: [ok, message]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        muted:
+          type: boolean
+          description: 规范请求传入 boolean 时返回；若请求省略该字段，JSON 序列化会省略本字段。
+          example: true
+        message:
+          type: string
+          example: 已开启免打扰
+    DirectMessagePeer:
+      type: object
+      required: [id, name, avatar, blocked]
+      properties:
+        id:
+          type: string
+          example: u7ad930c
+        name:
+          type: string
+          description: 统一展示名。
+          example: 李四
+        avatar:
+          type: string
+          example: /uploads/m92ad102.png
+        blocked:
+          type: boolean
+          description: 对方是否启用了 privacy.dm；不影响读取历史会话。
+          example: false
+    DirectMessage:
+      type: object
+      required: [id, mine, text, media, at]
+      properties:
+        id:
+          type: string
+          example: dm71bc903
+        mine:
+          type: boolean
+          example: true
+        text:
+          type: string
+          example: 老同学，好久不见！
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/Media'
+        at:
+          type: integer
+          format: int64
+          example: 1786780800000
+    DirectMessageResponse:
+      type: object
+      required: [other, messages]
+      properties:
+        other:
+          $ref: '#/components/schemas/DirectMessagePeer'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/DirectMessage'
+    PollChatItem:
+      type: object
+      required: [classId, className, author, text, at]
+      properties:
+        classId:
+          type: string
+          example: c17f3a12
+        className:
+          type: string
+          example: 25届高三（7）班
+        author:
+          type: string
+          example: 李四
+        text:
+          type: string
+          maxLength: 60
+          example: 大家周末有空吗？
+        at:
+          type: integer
+          format: int64
+          example: 1786780800000
+    PollPostItem:
+      type: object
+      required: [id, author, text, at]
+      properties:
+        id:
+          type: string
+          example: p8f1c2d3
+        author:
+          type: string
+          example: 张三
+        text:
+          type: string
+          maxLength: 60
+          example: 大家好，这是毕业聚会照片。
+        at:
+          type: integer
+          format: int64
+          example: 1786780800000
+    PollResponse:
+      type: object
+      required: [now, chat, caredPosts]
+      properties:
+        now:
+          type: integer
+          format: int64
+          description: 服务端生成响应时的 Unix 毫秒时间戳。
+          example: 1786780860000
+        chat:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/PollChatItem'
+        caredPosts:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/PollPostItem'
+    FoundUser:
+      type: object
+      required: [id, name, nickname, avatar, privateProfile, classes]
+      properties:
+        id:
+          type: string
+          example: u7ad930c
+        name:
+          type: string
+          description: 统一展示名。
+          example: 李四
+        nickname:
+          type: string
+          example: 小李
+        avatar:
+          type: string
+          example: /uploads/m92ad102.png
+        privateProfile:
+          type: boolean
+          deprecated: true
+          description: 兼容旧字段；由 profile.visibility 是否为 private 派生。
+          example: false
+        classes:
+          type: array
+          items:
+            type: string
+          example: [25届高三（8）班]
+    UserFindResponse:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/FoundUser'
+    CareResponse:
+      type: object
+      required: [ok, cared, message]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        cared:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: 已设为特别关心，对方发帖时你会收到通知
+    CaredUser:
+      type: object
+      required: [id, name, nickname, avatar]
+      properties:
+        id:
+          type: string
+          example: u7ad930c
+        name:
+          type: string
+          description: 此接口中的 name 是注册昵称，而非统一展示名。
+          example: 李四
+        nickname:
+          type: string
+          example: 小李
+        avatar:
+          type: string
+          example: /uploads/m92ad102.png
+    CareListResponse:
+      type: object
+      required: [cares]
+      properties:
+        cares:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaredUser'
+    Feedback:
+      type: object
+      required: [id, kind, target, text, screenshot, status, reply, createdAt, repliedAt]
+      properties:
+        id:
+          type: string
+          example: fb7ed930
+        kind:
+          type: string
+          enum: [feedback, report]
+          example: report
+        target:
+          type: string
+          example: 帖子 p8f1c2d3
+        text:
+          type: string
+          example: 发现一条不当内容，请核查。
+        screenshot:
+          type: string
+          example: /uploads/m17f3a12.png
+        status:
+          type: string
+          enum: [open, replied]
+          example: open
+        reply:
+          type: string
+          example: ""
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+        repliedAt:
+          type: integer
+          format: int64
+          description: 未回复时为 0。
+          example: 0
+    FeedbackListResponse:
+      type: object
+      required: [feedback]
+      properties:
+        feedback:
+          type: array
+          items:
+            $ref: '#/components/schemas/Feedback'
+    AdminFeedback:
+      allOf:
+        - $ref: '#/components/schemas/Feedback'
+        - type: object
+          required: [author]
+          properties:
+            author:
+              type: string
+              description: 提交者的注册昵称；账号注销后为占位文本。
+              example: 张三
+    AdminFeedbackListResponse:
+      type: object
+      required: [feedback]
+      properties:
+        feedback:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminFeedback'
+    ProfileMembership:
+      type: object
+      required: [classId, className, isAdmin, position]
+      properties:
+        classId:
+          type: string
+          example: c17f3a12
+        className:
+          type: string
+          example: 25届高三（7）班
+        isAdmin:
+          type: boolean
+          example: false
+        position:
+          type: string
+          example: 同学
+    ProfileForum:
+      type: object
+      required: [id, title, memberCount]
+      properties:
+        id:
+          type: string
+          example: fo9ab412
+        title:
+          type: string
+          example: 匡园摄影社
+        memberCount:
+          type: integer
+          minimum: 0
+          example: 28
+    ProfileSection:
+      type: object
+      required: [title, content]
+      properties:
+        title:
+          type: string
+          example: 自我介绍
+        content:
+          type: string
+          example: 喜欢摄影和旅行。
+    ProfileData:
+      type: object
+      required:
+        - nickname
+        - avatar
+        - signature
+        - tags
+        - theme
+        - banner
+        - gender
+        - occupation
+        - education
+        - sections
+        - photos
+        - spacePrivate
+        - contacts
+        - visibility
+        - privacy
+      properties:
+        nickname:
+          type: string
+          example: 小张
+        avatar:
+          type: string
+          example: /uploads/m17f3a12.png
+        signature:
+          type: string
+          example: 山高水长。
+        tags:
+          type: array
+          items:
+            type: string
+          example: [摄影, 程序员]
+        theme:
+          type: string
+          example: classic
+        banner:
+          type: string
+          example: /uploads/m88ba120.jpg
+        gender:
+          type: string
+          enum: [male, female, '']
+          example: male
+        occupation:
+          type: string
+          description: privacy.space 对其他用户隐藏时为空字符串。
+          example: 软件工程师
+        education:
+          type: array
+          description: privacy.space 对其他用户隐藏时为空数组。
+          items:
+            $ref: '#/components/schemas/Education'
+        sections:
+          type: array
+          description: privacy.space 对其他用户隐藏时为空数组。
+          items:
+            $ref: '#/components/schemas/ProfileSection'
+        photos:
+          type: array
+          description: privacy.space 对其他用户隐藏时为空数组。
+          items:
+            type: string
+          example: [/uploads/m17f3a12.png]
+        spacePrivate:
+          type: boolean
+          description: 当前响应是否因 privacy.space 隐藏了主页空间字段。
+          example: false
+        contacts:
+          $ref: '#/components/schemas/NullableContactInfo'
+        visibility:
+          type: string
+          enum: [class, all, private]
+          example: class
+        privacy:
+          allOf:
+            - $ref: '#/components/schemas/PrivacySettings'
+            - type: object
+              required: [contact, birthday, space, forums, dm]
+    ProfileResponse:
+      type: object
+      required: [user, isSelf, caredByMe, accessRequested, memberships, forums, forumsPrivate, profile]
+      properties:
+        user:
+          $ref: '#/components/schemas/PublicUser'
+        isSelf:
+          type: boolean
+          example: false
+        caredByMe:
+          type: boolean
+          example: true
+        accessRequested:
+          type: boolean
+          description: 当前用户是否已有一份发往目标的待审访问申请。
+          example: false
+        memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfileMembership'
+        forums:
+          type: array
+          description: privacy.forums 对其他用户隐藏时为空数组。
+          items:
+            $ref: '#/components/schemas/ProfileForum'
+        forumsPrivate:
+          type: boolean
+          description: 当前响应是否因 privacy.forums 隐藏了社区列表。
+          example: false
+        profile:
+          $ref: '#/components/schemas/ProfileData'
+    ProfileAccessRequestBase:
+      type: object
+      required: [id, name, status, createdAt]
+      properties:
+        id:
+          type: string
+          example: ar98bc721
+        name:
+          type: string
+          description: 相关用户的注册昵称；账号注销后为占位文本。
+          example: 李四
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+          example: pending
+        createdAt:
+          type: integer
+          format: int64
+          example: 1786780800000
+    IncomingProfileAccessRequest:
+      allOf:
+        - $ref: '#/components/schemas/ProfileAccessRequestBase'
+        - type: object
+          required: [classLabel]
+          properties:
+            classLabel:
+              type: string
+              example: 25届高三（8）班
+    ProfileAccessListResponse:
+      type: object
+      required: [incoming, outgoing]
+      properties:
+        incoming:
+          type: array
+          items:
+            $ref: '#/components/schemas/IncomingProfileAccessRequest'
+        outgoing:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfileAccessRequestBase'
+    UploadResponse:
+      type: object
+      required: [ok, url, type]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+          example: true
+        url:
+          type: string
+          pattern: '^/uploads/'
+          description: 新文件的站内访问 URL。
+          example: /uploads/m17f3a12.png
+        type:
+          type: string
+          enum: [image, video]
+          example: image
